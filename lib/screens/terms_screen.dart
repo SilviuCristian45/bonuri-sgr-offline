@@ -213,8 +213,10 @@ class TermsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Termeni și condiții'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           Card(
             child: Padding(
@@ -327,6 +329,7 @@ class TermsScreen extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }

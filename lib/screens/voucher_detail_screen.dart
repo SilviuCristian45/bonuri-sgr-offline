@@ -295,8 +295,10 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: Column(
-        children: [
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
           if (hasMultiple)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
@@ -345,7 +347,8 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
                   _buildWalletPassPage(ctx, provider, visibleVouchers[idx]),
             ),
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -422,7 +422,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       )
                     else
                       SliverPadding(
-                        padding: const EdgeInsets.only(top: 10, bottom: 96),
+                        padding: EdgeInsets.only(
+                          top: 10,
+                          bottom: 96 + MediaQuery.paddingOf(context).bottom,
+                        ),
                         sliver: SliverList.builder(
                           itemCount: vouchers.length,
                           itemBuilder: (ctx, idx) {

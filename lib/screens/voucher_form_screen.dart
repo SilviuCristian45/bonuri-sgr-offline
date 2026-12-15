@@ -273,10 +273,12 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
       appBar: AppBar(
         title: Text(_isEditing ? 'Editează bon' : 'Confirmă bon'),
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      body: SafeArea(
+        top: false,
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             if (_imagePath != null && File(_imagePath!).existsSync()) ...[
               Container(
@@ -532,6 +534,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );
