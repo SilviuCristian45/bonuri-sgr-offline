@@ -79,6 +79,23 @@ class SgrVoucher {
     return 'meta:${storeName.trim().toLowerCase()}|${amount.toStringAsFixed(2)}|$datePart';
   }
 
+  /// Caută un bon duplicat după `barcodeValue` (ignorând spațiile și majusculele).
+  static SgrVoucher? findDuplicateByBarcode(
+    Iterable<SgrVoucher> vouchers,
+    String barcodeValue, {
+    String? excludeId,
+  }) {
+    final normalized = barcodeValue.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    for (final v in vouchers) {
+      if (excludeId != null && v.id == excludeId) continue;
+      if (v.barcodeValue.trim().toLowerCase() == normalized) {
+        return v;
+      }
+    }
+    return null;
+  }
+
   SgrVoucher copyWith({
     String? id,
     String? storeName,

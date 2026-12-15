@@ -81,6 +81,30 @@ class DatabaseService {
     return SgrVoucher.fromMap(rows.first);
   }
 
+  /// Caută în SQLite un bon existent cu același `barcodeValue` (nevid).
+  Future<SgrVoucher?> findVoucherByBarcode(
+    String barcodeValue, {
+    String? excludeId,
+  }) async {
+    final normalized = barcodeValue.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+
+    final db = await database;
+    final where = excludeId != null
+        ? 'LOWER(TRIM(barcodeValue)) = ? AND id != ?'
+        : 'LOWER(TRIM(barcodeValue)) = ?';
+    final whereArgs = excludeId != null ? [normalized, excludeId] : [normalized];
+
+    final rows = await db.query(
+      _vouchersTable,
+      where: where,
+      whereArgs: whereArgs,
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return SgrVoucher.fromMap(rows.first);
+  }
+
   Future<void> insertVoucher(SgrVoucher voucher) async {
     final db = await database;
     await db.insert(

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import 'auth_service.dart';
 import 'sgr_receipt_parser.dart';
 
 class ScanResult {
@@ -41,11 +42,13 @@ class OcrScannerService {
     ImageSource source, {
     List<String> customStores = const [],
   }) async {
-    final picked = await _picker.pickImage(
-      source: source,
-      imageQuality: 80,
-      maxWidth: 1600,
-      maxHeight: 2400,
+    final picked = await AuthService.instance.runWithoutRelock(
+      () => _picker.pickImage(
+        source: source,
+        imageQuality: 80,
+        maxWidth: 1600,
+        maxHeight: 2400,
+      ),
     );
     if (picked == null) return null;
 

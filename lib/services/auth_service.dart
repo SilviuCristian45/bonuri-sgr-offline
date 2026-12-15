@@ -20,6 +20,50 @@ class AuthService {
   static const _securityChannel = MethodChannel('ro.sgr.bonuri/device_security');
   final LocalAuthentication _localAuth = LocalAuthentication();
 
+  int _activeSystemFlowCount = 0;
+  bool _suppressNextLock = false;
+
+  /// Indică dacă re-blocarea la revenirea din background trebuie suprimată
+  /// (ex. cât timp utilizatorul se află în cameră, galerie, file picker sau share sheet).
+  bool get isLockSuppressed => _activeSystemFlowCount > 0 || _suppressNextLock;
+
+  /// Marchează începerea unui flux extern de sistem (cameră / galerie / selector fișiere).
+  void beginSystemFlow() {
+    _activeSystemFlowCount++;
+    _suppressNextLock = true;
+  }
+
+  /// Marchează finalizarea fluxului extern de sistem.
+  /// Flag-ul `_suppressNextLock` rămâne activ până la consumarea lui în `AuthGate` la `resumed`.
+  void endSystemFlow() {
+    if (_activeSystemFlowCount > 0) {
+      _activeSystemFlowCount--;
+    }
+  }
+
+  /// Execută o acțiune de sistem (cameră, galerie, file picker, share) fără a declanșa
+  /// re-autentificarea în `AuthGate` la revenirea în aplicație.
+  Future<T> runWithoutRelock<T>(Future<T> Function() action) async {
+    beginSystemFlow();
+    try {
+      return await action();
+    } finally {
+      endSystemFlow();
+    }
+  }
+
+  /// Consumă flag-ul de suprimare la `AppLifecycleState.resumed`.
+  bool consumeLockSuppression() {
+    if (_activeSystemFlowCount > 0) {
+      return true;
+    }
+    if (_suppressNextLock) {
+      _suppressNextLock = false;
+      return true;
+    }
+    return false;
+  }
+
   /// Verifică strict dacă dispozitivul are activă o metodă de blocare a ecranului
   /// (PIN, model, parolă, amprentă sau Face ID).
   Future<DeviceSecurityStatus> checkDeviceSecurity() async {

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 @immutable
 class AppSettingsModel {
   const AppSettingsModel({
-    this.lockTimeoutSeconds = 0,
+    this.lockTimeoutSeconds = 30,
     this.notificationHour = 10,
     this.notificationMinute = 0,
     this.notify30Days = true,
@@ -11,6 +11,7 @@ class AppSettingsModel {
     this.notify1Day = true,
     this.themeMode = ThemeMode.system,
     this.autoMaxBrightness = true,
+    this.hasAcceptedTerms = false,
   });
 
   /// După câte secunde în background se cere din nou autentificarea.
@@ -23,6 +24,7 @@ class AppSettingsModel {
   final bool notify1Day;
   final ThemeMode themeMode;
   final bool autoMaxBrightness;
+  final bool hasAcceptedTerms;
 
   List<int> get enabledWarningDays {
     final days = <int>[];
@@ -41,6 +43,7 @@ class AppSettingsModel {
     bool? notify1Day,
     ThemeMode? themeMode,
     bool? autoMaxBrightness,
+    bool? hasAcceptedTerms,
   }) {
     return AppSettingsModel(
       lockTimeoutSeconds: lockTimeoutSeconds ?? this.lockTimeoutSeconds,
@@ -51,6 +54,7 @@ class AppSettingsModel {
       notify1Day: notify1Day ?? this.notify1Day,
       themeMode: themeMode ?? this.themeMode,
       autoMaxBrightness: autoMaxBrightness ?? this.autoMaxBrightness,
+      hasAcceptedTerms: hasAcceptedTerms ?? this.hasAcceptedTerms,
     );
   }
 }

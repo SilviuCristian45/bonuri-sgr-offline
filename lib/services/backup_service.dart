@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/app_settings_model.dart';
 import '../models/sgr_voucher.dart';
+import 'auth_service.dart';
 import 'database_service.dart';
 import 'notification_service.dart';
 import 'ocr_scanner_service.dart';
@@ -88,12 +89,14 @@ class BackupService {
     await zipFile.writeAsBytes(zipData, flush: true);
 
     if (shareImmediately) {
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(zipFile.path, mimeType: 'application/zip')],
-          subject: 'Backup Bonuri SGR ($dateTag)',
-          text:
-              'Arhivă backup Bonuri SGR: ${vouchers.length} bonuri, ${customStores.length} magazine personalizate.',
+      await AuthService.instance.runWithoutRelock(
+        () => SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(zipFile.path, mimeType: 'application/zip')],
+            subject: 'Backup Bonuri SGR ($dateTag)',
+            text:
+                'Arhivă backup Bonuri SGR: ${vouchers.length} bonuri, ${customStores.length} magazine personalizate.',
+          ),
         ),
       );
     }
@@ -103,10 +106,12 @@ class BackupService {
 
   /// Deschide selectorul de fișiere pentru a alege un fișier `.zip` de backup.
   Future<String?> pickBackupZipPath() async {
-    final files = await FilePicker.pickFiles(
-      dialogTitle: 'Selectează arhiva backup Bonuri SGR (.zip)',
-      type: FileType.custom,
-      allowedExtensions: ['zip'],
+    final files = await AuthService.instance.runWithoutRelock(
+      () => FilePicker.pickFiles(
+        dialogTitle: 'Selectează arhiva backup Bonuri SGR (.zip)',
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+      ),
     );
     if (files.isEmpty) return null;
     return files.first.path;

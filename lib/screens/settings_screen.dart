@@ -5,6 +5,7 @@ import '../providers/app_provider.dart';
 import '../services/auth_service.dart';
 import '../services/backup_service.dart';
 import '../services/notification_service.dart';
+import 'terms_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -326,6 +327,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 provider.updateSettings(s.copyWith(themeMode: sel.first));
               },
             ),
+          ),
+          const Divider(),
+
+          const _SectionHeader('Informații & Legal'),
+          ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('Termeni și condiții'),
+            subtitle: const Text(
+              'Proiect independent, neafiliat SGR sau magazinelor',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const TermsScreen(),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 24),
         ],

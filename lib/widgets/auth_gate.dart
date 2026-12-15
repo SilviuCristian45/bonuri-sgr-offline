@@ -42,11 +42,17 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      if (_state == _GateStatus.unlocked) {
+      if (_state == _GateStatus.unlocked &&
+          !AuthService.instance.isLockSuppressed) {
         _backgroundedAt = DateTime.now();
       }
     } else if (state == AppLifecycleState.resumed) {
       if (_isAuthenticating) return;
+
+      if (AuthService.instance.consumeLockSuppression()) {
+        _backgroundedAt = null;
+        return;
+      }
 
       if (_state == _GateStatus.deviceUnsecured) {
         _checkSecurityAndAuthenticate();

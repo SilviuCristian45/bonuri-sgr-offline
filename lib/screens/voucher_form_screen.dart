@@ -40,6 +40,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   String? _imagePath;
   String _rawOcrText = '';
   bool _isSaving = false;
+  bool _didSave = false;
 
   static const _barcodeTypes = <String, String>{
     'code128': 'Code 128 (standard SGR)',
@@ -108,6 +109,16 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     _amountController.dispose();
     _barcodeController.dispose();
     _notesController.dispose();
+
+    // Curăță imaginea orfană dacă utilizatorul a anulat salvarea unui bon nou scanat.
+    if (!_isEditing && !_didSave && widget.savedImagePath != null) {
+      final orphan = File(widget.savedImagePath!);
+      orphan.exists().then((exists) {
+        if (exists) {
+          orphan.delete().catchError((_) => orphan);
+        }
+      });
+    }
     super.dispose();
   }
 
@@ -160,11 +171,53 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final provider = context.read<AppProvider>();
+    final barcodeValue = _barcodeController.text.trim();
+
+    if (barcodeValue.isNotEmpty) {
+      final duplicate = await provider.findDuplicateByBarcode(
+        barcodeValue,
+        excludeId: widget.existingVoucher?.id,
+      );
+      if (!mounted) return;
+      if (duplicate != null) {
+        final dateFmt = DateFormat('dd.MM.yyyy');
+        final dupAmount = duplicate.amount.toStringAsFixed(2).replaceAll('.', ',');
+        final statusLabel = duplicate.isUsed
+            ? 'folosit'
+            : (duplicate.isExpired ? 'expirat' : 'activ');
+        final proceed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Bon duplicat detectat'),
+            content: Text(
+              'Există deja un bon cu acest cod de bare:\n\n'
+              '• Magazin: ${duplicate.storeName}\n'
+              '• Valoare: $dupAmount RON\n'
+              '• Emis la: ${dateFmt.format(duplicate.issueDate)}\n'
+              '• Stare: $statusLabel\n\n'
+              'Dorești să îl salvezi oricum?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Anulează'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Salvează oricum'),
+              ),
+            ],
+          ),
+        );
+        if (proceed != true || !mounted) return;
+      }
+    }
+
     setState(() => _isSaving = true);
     try {
       final amount =
           double.parse(_amountController.text.trim().replaceAll(',', '.'));
-      final provider = context.read<AppProvider>();
 
       if (_isEditing) {
         final updated = widget.existingVoucher!.copyWith(
@@ -172,7 +225,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
           amount: amount,
           issueDate: _issueDate,
           expiryDate: _expiryDate,
-          barcodeValue: _barcodeController.text.trim(),
+          barcodeValue: barcodeValue,
           barcodeType: _barcodeType,
           notes: _notesController.text.trim().isEmpty
               ? null
@@ -187,7 +240,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
           amount: amount,
           issueDate: _issueDate,
           expiryDate: _expiryDate,
-          barcodeValue: _barcodeController.text.trim(),
+          barcodeValue: barcodeValue,
           barcodeType: _barcodeType,
           imagePath: _imagePath,
           notes: _notesController.text.trim().isEmpty
@@ -199,6 +252,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
         await provider.addVoucher(voucher);
       }
 
+      _didSave = true;
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } finally {

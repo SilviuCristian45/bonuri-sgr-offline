@@ -30,6 +30,7 @@ class AppProvider extends ChangeNotifier {
   static const _kNotif1 = 'notif_1_day';
   static const _kThemeMode = 'theme_mode';
   static const _kAutoBrightness = 'auto_max_brightness';
+  static const _kHasAcceptedTerms = 'has_accepted_terms';
 
   List<SgrVoucher> _vouchers = [];
   List<String> _customStores = [];
@@ -159,7 +160,7 @@ class AppProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final themeIdx = prefs.getInt(_kThemeMode) ?? ThemeMode.system.index;
     _settings = AppSettingsModel(
-      lockTimeoutSeconds: prefs.getInt(_kLockTimeout) ?? 0,
+      lockTimeoutSeconds: prefs.getInt(_kLockTimeout) ?? 30,
       notificationHour: prefs.getInt(_kNotifHour) ?? 10,
       notificationMinute: prefs.getInt(_kNotifMinute) ?? 0,
       notify30Days: prefs.getBool(_kNotif30) ?? true,
@@ -167,7 +168,12 @@ class AppProvider extends ChangeNotifier {
       notify1Day: prefs.getBool(_kNotif1) ?? true,
       themeMode: ThemeMode.values[themeIdx.clamp(0, ThemeMode.values.length - 1)],
       autoMaxBrightness: prefs.getBool(_kAutoBrightness) ?? true,
+      hasAcceptedTerms: prefs.getBool(_kHasAcceptedTerms) ?? false,
     );
+  }
+
+  Future<void> acceptTerms() async {
+    await updateSettings(_settings.copyWith(hasAcceptedTerms: true));
   }
 
   Future<void> updateSettings(
@@ -186,6 +192,7 @@ class AppProvider extends ChangeNotifier {
     await prefs.setBool(_kNotif1, updated.notify1Day);
     await prefs.setInt(_kThemeMode, updated.themeMode.index);
     await prefs.setBool(_kAutoBrightness, updated.autoMaxBrightness);
+    await prefs.setBool(_kHasAcceptedTerms, updated.hasAcceptedTerms);
 
     if (rescheduleNotifications) {
       await NotificationService.instance.rescheduleAll(_vouchers, _settings);
@@ -208,6 +215,28 @@ class AppProvider extends ChangeNotifier {
     if (_sortMode == mode) return;
     _sortMode = mode;
     notifyListeners();
+  }
+
+  Future<SgrVoucher?> findDuplicateByBarcode(
+    String barcodeValue, {
+    String? excludeId,
+  }) {
+    return DatabaseService.instance.findVoucherByBarcode(
+      barcodeValue,
+      excludeId: excludeId,
+    );
+  }
+
+  /// Returnează toate bonurile active pentru un magazin dat, sortate după data expirării.
+  List<SgrVoucher> activeVouchersForStore(String storeName) {
+    final normalized = storeName.trim().toLowerCase();
+    final list = _vouchers
+        .where(
+          (v) => v.isActive && v.storeName.trim().toLowerCase() == normalized,
+        )
+        .toList()
+      ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
+    return list;
   }
 
   Future<void> addVoucher(SgrVoucher voucher) async {
