@@ -49,7 +49,7 @@ class BonuriSgrApp extends StatelessWidget {
     const seedColor = Color(0xFF0F766E);
 
     return MaterialApp(
-      title: 'Bonuri SGR',
+      title: 'Bonuri Garanție',
       debugShowCheckedModeBanner: false,
       locale: const Locale('ro', 'RO'),
       supportedLocales: const [

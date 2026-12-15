@@ -55,7 +55,7 @@ class _FirstLaunchTermsScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        'Bine ai venit în Bonuri SGR',
+                        'Bine ai venit în Bonuri Garanție',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.w800,
@@ -78,15 +78,15 @@ class _FirstLaunchTermsScreen extends StatelessWidget {
                       ),
                       const _ConsentBullet(
                         icon: Icons.account_balance_outlined,
-                        title: 'Fără afiliere cu SGR sau magazine',
+                        title: 'Aplicație independentă',
                         subtitle:
-                            'Nu este afiliată cu RetuRO / SGR sau cu vreun lanț comercial (Lidl, Kaufland, Carrefour, Penny etc.).',
+                            'Aplicație independentă, neafiliată cu RetuRO sau cu lanțurile comerciale.',
                       ),
                       const _ConsentBullet(
                         icon: Icons.volunteer_activism_rounded,
-                        title: 'Proiect independent, educațional & utilitar',
+                        title: 'Scop educațional & utilitar',
                         subtitle:
-                            'Creat pentru a reduce pierderea bonurilor pe hârtie și a ușura gestionarea și experiența cu sistemul SGR.',
+                            'Proiect independent creat pentru a reduce pierderea bonurilor pe hârtie și a ușura gestionarea și experiența cu sistemul de garanție-returnare.',
                       ),
                       const _ConsentBullet(
                         icon: Icons.lock_outline_rounded,
@@ -230,7 +230,7 @@ class TermsScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Bonuri SGR este un proiect independent, creat cu scop educațional și utilitar, pentru a reduce pierderea bonurilor pe hârtie, a facilita gestionarea acestora și a ușura experiența zilnică cu sistemul de garanție-returnare.',
+                        'Bonuri Garanție este o aplicație independentă, neafiliată cu RetuRO sau cu lanțurile comerciale, creată cu scop educațional și utilitar pentru a reduce pierderea bonurilor pe hârtie și a ușura gestionarea acestora.',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colors.onPrimaryContainer,
                           height: 1.4,
@@ -256,18 +256,18 @@ class TermsScreen extends StatelessWidget {
             icon: Icons.account_balance_outlined,
             title: '2. Lipsa oricărei afilieri oficiale',
             body:
-                'Această aplicație NU este afiliată, asociată, sponsorizată, autorizată sau aprobată de '
-                'Sistemul de Garanție-Returnare (RetuRO / SGR) și nici de vreun lanț comercial sau magazin '
-                '(Lidl, Kaufland, Carrefour, Penny, Mega Image, Profi, Auchan, Selgros, Metro etc.). '
-                'Toate denumirile și mărcile aparțin deținătorilor lor de drept și sunt utilizate strict '
-                'pentru clasificarea bonurilor introduse de utilizator.',
+                'Aplicație independentă, neafiliată cu RetuRO sau cu lanțurile comerciale. '
+                'Această aplicație NU este asociată, sponsorizată, autorizată sau aprobată de '
+                'Sistemul de Garanție-Returnare (RetuRO) și nici de vreun comerciant sau supermarket. '
+                'Denumirile magazinelor introduse sau detectate din bonurile utilizatorului aparțin '
+                'deținătorilor lor de drept și sunt utilizate strict pentru organizarea personală.',
           ),
           const _TermsCard(
             icon: Icons.volunteer_activism_rounded,
             title: '3. Scopul aplicației',
             body:
-                'Bonuri SGR este un proiect independent realizat în scop educațional — și, sperăm, util '
-                'în viața de zi cu zi — conceput pentru a ajuta utilizatorii să nu mai piardă bonurile SGR '
+                'Bonuri Garanție este un proiect independent realizat în scop educațional — și, sperăm, util '
+                'în viața de zi cu zi — conceput pentru a ajuta utilizatorii să nu mai piardă bonurile '
                 'pe hârtie, să urmărească ușor termenele de expirare și să aibă o experiență mai simplă '
                 'și mai organizată cu sistemul de reciclare.',
           ),
@@ -293,7 +293,7 @@ class TermsScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Center(
             child: Text(
-              'Bonuri SGR • Aplicație locală offline',
+              'Bonuri Garanție • Aplicație locală offline',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),

@@ -6,7 +6,7 @@ import '../services/auth_service.dart';
 
 enum _GateStatus {
   checking,
-  deviceUnsecured,
+  offerSecuritySetup,
   locked,
   unlocked,
 }
@@ -40,9 +40,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final settings = context.read<AppProvider>().settings;
+
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       if (_state == _GateStatus.unlocked &&
+          settings.isAppLockEnabled &&
           !AuthService.instance.isLockSuppressed) {
         _backgroundedAt = DateTime.now();
       }
@@ -54,17 +57,20 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         return;
       }
 
-      if (_state == _GateStatus.deviceUnsecured) {
+      if (_state == _GateStatus.offerSecuritySetup) {
         _checkSecurityAndAuthenticate();
         return;
       }
 
+      if (!settings.isAppLockEnabled) {
+        _backgroundedAt = null;
+        return;
+      }
+
       if (_state == _GateStatus.unlocked && _backgroundedAt != null) {
-        final timeoutSeconds =
-            context.read<AppProvider>().settings.lockTimeoutSeconds;
         final elapsed = DateTime.now().difference(_backgroundedAt!).inSeconds;
         _backgroundedAt = null;
-        if (elapsed >= timeoutSeconds) {
+        if (elapsed >= settings.lockTimeoutSeconds) {
           _checkSecurityAndAuthenticate();
         }
       }
@@ -74,25 +80,42 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Future<void> _checkSecurityAndAuthenticate() async {
     if (_isAuthenticating) return;
 
-    setState(() {
-      _state = _GateStatus.checking;
-    });
+    final isLockEnabled = context.read<AppProvider>().settings.isAppLockEnabled;
+    if (!isLockEnabled) {
+      if (mounted) {
+        setState(() => _state = _GateStatus.unlocked);
+      }
+      return;
+    }
+
+    setState(() => _state = _GateStatus.checking);
 
     final status = await AuthService.instance.checkDeviceSecurity();
     if (!mounted) return;
 
-    if (status == DeviceSecurityStatus.unsecured) {
-      setState(() {
-        _state = _GateStatus.deviceUnsecured;
-      });
-      return;
+    final decision = AuthService.resolveStartupDecision(
+      securityStatus: status,
+      isAppLockEnabled: isLockEnabled,
+    );
+
+    switch (decision) {
+      case StartupAuthDecision.allowImmediateAccess:
+        setState(() => _state = _GateStatus.unlocked);
+        return;
+      case StartupAuthDecision.offerContinueWithoutLock:
+        setState(() => _state = _GateStatus.offerSecuritySetup);
+        return;
+      case StartupAuthDecision.requireUnlock:
+        setState(() => _state = _GateStatus.locked);
+        await _triggerAuthenticate();
+        return;
     }
+  }
 
-    setState(() {
-      _state = _GateStatus.locked;
-    });
-
-    await _triggerAuthenticate();
+  Future<void> _continueWithoutLock() async {
+    await context.read<AppProvider>().setAppLockEnabled(false);
+    if (!mounted) return;
+    setState(() => _state = _GateStatus.unlocked);
   }
 
   Future<void> _triggerAuthenticate() async {
@@ -100,12 +123,21 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _isAuthenticating = true;
 
     try {
+      final isLockEnabled =
+          context.read<AppProvider>().settings.isAppLockEnabled;
       final status = await AuthService.instance.checkDeviceSecurity();
       if (!mounted) return;
-      if (status == DeviceSecurityStatus.unsecured) {
-        setState(() {
-          _state = _GateStatus.deviceUnsecured;
-        });
+
+      final decision = AuthService.resolveStartupDecision(
+        securityStatus: status,
+        isAppLockEnabled: isLockEnabled,
+      );
+      if (decision == StartupAuthDecision.allowImmediateAccess) {
+        setState(() => _state = _GateStatus.unlocked);
+        return;
+      }
+      if (decision == StartupAuthDecision.offerContinueWithoutLock) {
+        setState(() => _state = _GateStatus.offerSecuritySetup);
         return;
       }
 
@@ -139,9 +171,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           ),
         );
 
-      case _GateStatus.deviceUnsecured:
-        return _DeviceUnsecuredScreen(
+      case _GateStatus.offerSecuritySetup:
+        return _SecurityRecommendationScreen(
           onOpenSettings: () => AuthService.instance.openSecuritySettings(),
+          onContinueWithoutLock: _continueWithoutLock,
           onRecheck: _checkSecurityAndAuthenticate,
         );
 
@@ -153,13 +186,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 }
 
-class _DeviceUnsecuredScreen extends StatelessWidget {
-  const _DeviceUnsecuredScreen({
+class _SecurityRecommendationScreen extends StatelessWidget {
+  const _SecurityRecommendationScreen({
     required this.onOpenSettings,
+    required this.onContinueWithoutLock,
     required this.onRecheck,
   });
 
   final VoidCallback onOpenSettings;
+  final VoidCallback onContinueWithoutLock;
   final VoidCallback onRecheck;
 
   @override
@@ -177,18 +212,18 @@ class _DeviceUnsecuredScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: colors.errorContainer,
+                  color: colors.primaryContainer,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Icons.gpp_bad_rounded,
-                  size: 64,
-                  color: colors.onErrorContainer,
+                  Icons.shield_outlined,
+                  size: 60,
+                  color: colors.onPrimaryContainer,
                 ),
               ),
               const SizedBox(height: 24),
               Text(
-                'Securitate obligatorie neconfigurată',
+                'Protejează-ți bonurile (recomandat)',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,
@@ -196,7 +231,7 @@ class _DeviceUnsecuredScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                'Bonurile tale SGR au valoare financiară reală. Pentru a-ți proteja datele, aplicația necesită o metodă de blocare a ecranului activă pe telefon (PIN, model, parolă, amprentă sau Face ID).',
+                'Dispozitivul tău nu are configurată o metodă de blocare a ecranului (PIN, model, parolă, amprentă sau Face ID). Îți recomandăm să o activezi pentru a-ți proteja bonurile, dar poți continua și fără blocare — o poți activa oricând din Setări.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
@@ -216,10 +251,16 @@ class _DeviceUnsecuredScreen extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: onRecheck,
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Reverifică'),
+                  onPressed: onContinueWithoutLock,
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: const Text('Continuă fără blocare'),
                 ),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: onRecheck,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Am configurat deja securitatea — Reverifică'),
               ),
             ],
           ),
@@ -260,7 +301,7 @@ class _LockedScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               Text(
-                'Bonuri SGR este blocată',
+                'Bonuri Garanție este blocată',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,

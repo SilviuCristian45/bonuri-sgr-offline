@@ -7,13 +7,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Bonuri SGR</string>
+	<string>Bonuri Garanție</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Autentifică-te cu Face ID, Touch ID sau codul dispozitivului pentru a-ți proteja bonurile SGR.</string>
+	<string>Autentifică-te cu Face ID, Touch ID sau codul dispozitivului pentru a-ți proteja bonurile de reciclare.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Camera este necesară pentru a scana bonurile și codurile de bare SGR.</string>
+	<string>Camera este necesară pentru a scana bonurile și codurile de bare de reciclare.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Accesul la galerie este necesar pentru a importa poze cu bonuri SGR.</string>
+	<string>Accesul la galerie este necesar pentru a importa poze cu bonuri de reciclare.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

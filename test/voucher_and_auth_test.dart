@@ -66,5 +66,34 @@ void main() {
       // A doua apelare returnează false (comportament normal de re-blocare)
       expect(auth.consumeLockSuppression(), isFalse);
     });
+
+    test('cere deblocare când dispozitivul e securizat și blocarea e activă', () {
+      final decision = AuthService.resolveStartupDecision(
+        securityStatus: DeviceSecurityStatus.secured,
+        isAppLockEnabled: true,
+      );
+      expect(decision, StartupAuthDecision.requireUnlock);
+    });
+
+    test('oferă continuarea fără blocare când dispozitivul NU are securitate setată', () {
+      final decision = AuthService.resolveStartupDecision(
+        securityStatus: DeviceSecurityStatus.unsecured,
+        isAppLockEnabled: true,
+      );
+      expect(decision, StartupAuthDecision.offerContinueWithoutLock);
+    });
+
+    test('permite acces imediat când utilizatorul a dezactivat blocarea aplicației', () {
+      final decisionSecured = AuthService.resolveStartupDecision(
+        securityStatus: DeviceSecurityStatus.secured,
+        isAppLockEnabled: false,
+      );
+      final decisionUnsecured = AuthService.resolveStartupDecision(
+        securityStatus: DeviceSecurityStatus.unsecured,
+        isAppLockEnabled: false,
+      );
+      expect(decisionSecured, StartupAuthDecision.allowImmediateAccess);
+      expect(decisionUnsecured, StartupAuthDecision.allowImmediateAccess);
+    });
   });
 }

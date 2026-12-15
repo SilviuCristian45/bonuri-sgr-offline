@@ -149,6 +149,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _toggleAppLock(bool enable) async {
+    final provider = context.read<AppProvider>();
+    if (!enable) {
+      await provider.setAppLockEnabled(false);
+      return;
+    }
+
+    final status = await AuthService.instance.checkDeviceSecurity();
+    if (!mounted) return;
+
+    if (status == DeviceSecurityStatus.unsecured) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Securitate telefon neconfigurată'),
+          content: const Text(
+            'Pentru a activa blocarea aplicației, configurează mai întâi un PIN, un model, o parolă, amprentă sau Face ID în setările telefonului.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Mai târziu'),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                AuthService.instance.openSecuritySettings();
+              },
+              icon: const Icon(Icons.security_rounded, size: 18),
+              label: const Text('Deschide setările'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    await provider.setAppLockEnabled(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
@@ -163,10 +203,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         children: [
           const _SectionHeader('Securitate'),
+          SwitchListTile(
+            secondary: const Icon(Icons.fingerprint_rounded),
+            title: const Text('Blocare aplicație (Amprentă / PIN telefon)'),
+            subtitle: Text(
+              s.isAppLockEnabled
+                  ? 'Solicită autentificare la deschidere și revenire'
+                  : 'Dezactivată — aplicația se deschide direct',
+            ),
+            value: s.isAppLockEnabled,
+            onChanged: _toggleAppLock,
+          ),
           ListTile(
+            enabled: s.isAppLockEnabled,
             leading: const Icon(Icons.timer_rounded),
             title: const Text('Re-blocare după ieșirea în background'),
-            subtitle: Text(_timeoutOptions[s.lockTimeoutSeconds] ?? 'Imediat'),
+            subtitle: Text(_timeoutOptions[s.lockTimeoutSeconds] ?? 'După 30 de secunde'),
             onTap: () async {
               final selected = await showDialog<int>(
                 context: context,
@@ -335,7 +387,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: const Icon(Icons.description_outlined),
             title: const Text('Termeni și condiții'),
             subtitle: const Text(
-              'Proiect independent, neafiliat SGR sau magazinelor',
+              'Aplicație independentă, neafiliată cu RetuRO sau cu lanțurile comerciale.',
             ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () {
@@ -345,6 +397,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               );
             },
+          ),
+          const ListTile(
+            leading: Icon(Icons.info_outline_rounded),
+            title: Text('Despre Bonuri Garanție'),
+            subtitle: Text(
+              'Aplicație independentă, neafiliată cu RetuRO sau cu lanțurile comerciale. 100% locală (offline).',
+            ),
           ),
           const SizedBox(height: 24),
         ],

@@ -158,7 +158,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Scaffold(
           appBar: AppBar(
             title: const Text(
-              'Bonuri SGR',
+              'Bonuri Garanție',
               style: TextStyle(fontWeight: FontWeight.w800),
             ),
             actions: [

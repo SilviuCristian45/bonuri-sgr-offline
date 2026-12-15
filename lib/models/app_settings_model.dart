@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 @immutable
 class AppSettingsModel {
   const AppSettingsModel({
+    this.isAppLockEnabled = true,
     this.lockTimeoutSeconds = 30,
     this.notificationHour = 10,
     this.notificationMinute = 0,
@@ -13,6 +14,9 @@ class AppSettingsModel {
     this.autoMaxBrightness = true,
     this.hasAcceptedTerms = false,
   });
+
+  /// Activează/dezactivează blocarea aplicației la pornire și la revenirea din background.
+  final bool isAppLockEnabled;
 
   /// După câte secunde în background se cere din nou autentificarea.
   /// 0 = imediat la revenire.
@@ -35,6 +39,7 @@ class AppSettingsModel {
   }
 
   AppSettingsModel copyWith({
+    bool? isAppLockEnabled,
     int? lockTimeoutSeconds,
     int? notificationHour,
     int? notificationMinute,
@@ -46,6 +51,7 @@ class AppSettingsModel {
     bool? hasAcceptedTerms,
   }) {
     return AppSettingsModel(
+      isAppLockEnabled: isAppLockEnabled ?? this.isAppLockEnabled,
       lockTimeoutSeconds: lockTimeoutSeconds ?? this.lockTimeoutSeconds,
       notificationHour: notificationHour ?? this.notificationHour,
       notificationMinute: notificationMinute ?? this.notificationMinute,

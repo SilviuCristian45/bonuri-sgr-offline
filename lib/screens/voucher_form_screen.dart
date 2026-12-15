@@ -314,7 +314,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
                     labelText: 'Magazin *',
-                    hintText: 'ex. Lidl, Kaufland, sau orice alt magazin',
+                    hintText: 'ex. Supermarket, Magazin local',
                     prefixIcon: Icon(Icons.storefront_rounded),
                     border: OutlineInputBorder(),
                   ),

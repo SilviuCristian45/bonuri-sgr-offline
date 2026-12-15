@@ -22,6 +22,7 @@ enum VoucherSortMode {
 }
 
 class AppProvider extends ChangeNotifier {
+  static const _kAppLockEnabled = 'is_app_lock_enabled';
   static const _kLockTimeout = 'lock_timeout_seconds';
   static const _kNotifHour = 'notif_hour';
   static const _kNotifMinute = 'notif_minute';
@@ -160,6 +161,7 @@ class AppProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final themeIdx = prefs.getInt(_kThemeMode) ?? ThemeMode.system.index;
     _settings = AppSettingsModel(
+      isAppLockEnabled: prefs.getBool(_kAppLockEnabled) ?? true,
       lockTimeoutSeconds: prefs.getInt(_kLockTimeout) ?? 30,
       notificationHour: prefs.getInt(_kNotifHour) ?? 10,
       notificationMinute: prefs.getInt(_kNotifMinute) ?? 0,
@@ -176,6 +178,10 @@ class AppProvider extends ChangeNotifier {
     await updateSettings(_settings.copyWith(hasAcceptedTerms: true));
   }
 
+  Future<void> setAppLockEnabled(bool enabled) async {
+    await updateSettings(_settings.copyWith(isAppLockEnabled: enabled));
+  }
+
   Future<void> updateSettings(
     AppSettingsModel updated, {
     bool rescheduleNotifications = false,
@@ -184,6 +190,7 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
 
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kAppLockEnabled, updated.isAppLockEnabled);
     await prefs.setInt(_kLockTimeout, updated.lockTimeoutSeconds);
     await prefs.setInt(_kNotifHour, updated.notificationHour);
     await prefs.setInt(_kNotifMinute, updated.notificationMinute);

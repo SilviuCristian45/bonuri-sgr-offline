@@ -13,9 +13,9 @@ class NotificationService {
   static final NotificationService instance = NotificationService._();
 
   static const _channelId = 'sgr_voucher_expiry';
-  static const _channelName = 'Expirare bonuri SGR';
+  static const _channelName = 'Expirare bonuri reciclare';
   static const _channelDescription =
-      'Notificări locale înainte ca bonurile tale SGR să expire.';
+      'Notificări locale înainte ca bonurile tale de reciclare să expire.';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -165,9 +165,9 @@ class NotificationService {
     await initialize();
     await _plugin.show(
       id: 999999,
-      title: 'Test notificare Bonuri SGR',
+      title: 'Test notificare Bonuri Garanție',
       body:
-          'Notificările locale funcționează! Vei fi anunțat înainte de expirarea bonurilor tale SGR.',
+          'Notificările locale funcționează! Vei fi anunțat înainte de expirarea bonurilor tale.',
       notificationDetails: _details(),
     );
   }

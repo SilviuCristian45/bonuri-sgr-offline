@@ -1,4 +1,4 @@
-package ro.sgr.bonuri.bonuri_sgr
+package ro.bonurigarantie.app
 
 import android.app.KeyguardManager
 import android.content.Context

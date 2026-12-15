@@ -13,6 +13,18 @@ enum DeviceSecurityStatus {
   unsecured,
 }
 
+enum StartupAuthDecision {
+  /// Solicită autentificarea prin biometrie sau PIN/model/parolă a dispozitivului.
+  requireUnlock,
+
+  /// Dispozitivul nu are securitate configurată: oferă opțiunea de a configura
+  /// securitatea sau de a continua fără blocare (store-reviewer safe).
+  offerContinueWithoutLock,
+
+  /// Blocarea aplicației este dezactivată de utilizator: acces imediat.
+  allowImmediateAccess,
+}
+
 class AuthService {
   AuthService._();
   static final AuthService instance = AuthService._();
@@ -64,6 +76,21 @@ class AuthService {
     return false;
   }
 
+  /// Determină comportamentul la pornire / revenire în funcție de securitatea
+  /// dispozitivului și preferința utilizatorului `isAppLockEnabled`.
+  static StartupAuthDecision resolveStartupDecision({
+    required DeviceSecurityStatus securityStatus,
+    required bool isAppLockEnabled,
+  }) {
+    if (!isAppLockEnabled) {
+      return StartupAuthDecision.allowImmediateAccess;
+    }
+    if (securityStatus == DeviceSecurityStatus.secured) {
+      return StartupAuthDecision.requireUnlock;
+    }
+    return StartupAuthDecision.offerContinueWithoutLock;
+  }
+
   /// Verifică strict dacă dispozitivul are activă o metodă de blocare a ecranului
   /// (PIN, model, parolă, amprentă sau Face ID).
   Future<DeviceSecurityStatus> checkDeviceSecurity() async {
@@ -91,7 +118,7 @@ class AuthService {
 
   /// Solicită autentificarea cu biometrie SAU PIN/model/parolă a dispozitivului.
   Future<bool> authenticate({
-    String reason = 'Autentifică-te pentru a accesa bonurile tale SGR',
+    String reason = 'Autentifică-te pentru a accesa bonurile tale de reciclare',
   }) async {
     final status = await checkDeviceSecurity();
     if (status == DeviceSecurityStatus.unsecured) {
@@ -106,7 +133,7 @@ class AuthService {
         persistAcrossBackgrounding: true,
         authMessages: const [
           AndroidAuthMessages(
-            signInTitle: 'Autentificare Bonuri SGR',
+            signInTitle: 'Autentificare Bonuri Garanție',
             signInHint: 'Folosește amprenta, PIN-ul, modelul sau parola telefonului',
             cancelButton: 'Anulează',
           ),
