@@ -291,6 +291,38 @@ class AppProvider extends ChangeNotifier {
     await reloadData();
   }
 
+  /// Șterge toate bonurile marcate ca folosite (opțional filtrate după un magazin),
+  /// împreună cu imaginile lor salvate local și notificările asociate.
+  Future<int> deleteUsedVouchers({String? storeName}) async {
+    final normalizedStore = storeName?.trim().toLowerCase();
+    final targets = _vouchers.where((v) {
+      if (!v.isUsed) return false;
+      if (normalizedStore != null &&
+          v.storeName.trim().toLowerCase() != normalizedStore) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    for (final voucher in targets) {
+      await NotificationService.instance.cancelForVoucher(voucher.id);
+      await DatabaseService.instance.deleteVoucher(voucher.id);
+      if (voucher.imagePath != null && voucher.imagePath!.isNotEmpty) {
+        final file = File(voucher.imagePath!);
+        if (await file.exists()) {
+          try {
+            await file.delete();
+          } catch (_) {}
+        }
+      }
+    }
+
+    if (targets.isNotEmpty) {
+      await reloadData();
+    }
+    return targets.length;
+  }
+
   Future<void> _ensureCustomStoreSaved(String storeName) async {
     final trimmed = storeName.trim();
     if (trimmed.isEmpty) return;

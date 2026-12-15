@@ -9,10 +9,12 @@ class VoucherCard extends StatelessWidget {
     super.key,
     required this.voucher,
     required this.onTap,
+    this.onDelete,
   });
 
   final SgrVoucher voucher;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +137,19 @@ class VoucherCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (onDelete != null) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'Șterge bonul',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onDelete,
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 20,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

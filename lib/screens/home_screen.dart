@@ -2,6 +2,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../models/sgr_voucher.dart';
 import '../providers/app_provider.dart';
 import '../services/ocr_scanner_service.dart';
 import '../theme/app_theme.dart';
@@ -148,6 +149,87 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _formatRon(double amount) =>
       '${amount.toStringAsFixed(2).replaceAll('.', ',')} RON';
+
+  Future<void> _confirmDeleteSingleUsedVoucher(SgrVoucher voucher) async {
+    final p = context.palette;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Șterge bonul folosit?'),
+        content: Text(
+          'Bonul folosit de ${_formatRon(voucher.amount)} de la ${voucher.storeName} și imaginea asociată vor fi șterse definitiv.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Anulează'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: p.danger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Șterge'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await context.read<AppProvider>().deleteVoucher(voucher);
+    if (!mounted) return;
+    _showToast('Bonul folosit a fost șters.');
+  }
+
+  Future<void> _confirmDeleteAllUsedVouchers(
+    List<SgrVoucher> visibleUsed,
+    String? selectedStore,
+  ) async {
+    if (visibleUsed.isEmpty) return;
+    final p = context.palette;
+    final count = visibleUsed.length;
+    final total = visibleUsed.fold<double>(0.0, (sum, v) => sum + v.amount);
+    final scopeText = selectedStore != null
+        ? 'de la $selectedStore'
+        : 'din aplicație';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Șterge bonurile folosite?'),
+        content: Text(
+          'Vor fi șterse definitiv $count ${count == 1 ? 'bon folosit' : 'bonuri folosite'} '
+          '$scopeText (în valoare totală de ${_formatRon(total)}), împreună cu imaginile asociate.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Anulează'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: p.danger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Șterge toate'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final deleted = await context
+        .read<AppProvider>()
+        .deleteUsedVouchers(storeName: selectedStore);
+    if (!mounted) return;
+    _showToast(
+      deleted == 1
+          ? '1 bon folosit a fost șters.'
+          : '$deleted bonuri folosite au fost șterse.',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -353,6 +435,50 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
 
+                    // Acțiune rapidă de golire în fila „Folosite”
+                    if (provider.statusFilter == VoucherStatusFilter.used &&
+                        vouchers.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 10, 12, 0),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  vouchers.length == 1
+                                      ? '1 bon folosit'
+                                      : '${vouchers.length} bonuri folosite',
+                                  style: TextStyle(
+                                    color: p.textSecondary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: () => _confirmDeleteAllUsedVouchers(
+                                  vouchers,
+                                  provider.selectedStore,
+                                ),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: p.danger,
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                icon: const Icon(
+                                  Icons.delete_sweep_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  provider.selectedStore != null
+                                      ? 'Șterge (${provider.selectedStore})'
+                                      : 'Șterge toate',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
                     // Lista de bonuri sau Empty State minimalist
                     if (vouchers.isEmpty)
                       SliverFillRemaining(
@@ -441,6 +567,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 );
                               },
+                              onDelete: voucher.isUsed
+                                  ? () =>
+                                      _confirmDeleteSingleUsedVoucher(voucher)
+                                  : null,
                             );
                           },
                         ),
