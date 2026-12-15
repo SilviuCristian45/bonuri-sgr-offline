@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
@@ -95,7 +96,8 @@ class OcrScannerService {
       );
     } on NotAnSgrReceiptException {
       rethrow;
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('OcrScannerService.scanFromSource failed: $e\n$st');
       await _deleteSilently(savedPath);
       throw const ReceiptScanException(
         'Imaginea selectată nu a putut fi citită. Încearcă o altă poză clară a bonului SGR.',
