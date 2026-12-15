@@ -55,13 +55,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _exportBackup() async {
+    final choice = await showDialog<_ExportBackupChoice>(
+      context: context,
+      builder: (_) => const _ExportBackupDialog(),
+    );
+    if (choice == null || !mounted) return;
+
     setState(() => _isBusyBackup = true);
     try {
-      final file = await BackupService.instance.exportBackupZip();
+      final file = await BackupService.instance.exportBackupZip(
+        password: choice.password,
+      );
       if (!mounted) return;
+      final isEncrypted =
+          choice.password != null && choice.password!.isNotEmpty;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Backup creat: ${file.uri.pathSegments.last}'),
+          content: Text(
+            isEncrypted
+                ? 'Backup criptat creat: ${file.uri.pathSegments.last}'
+                : 'Backup creat: ${file.uri.pathSegments.last}',
+          ),
         ),
       );
     } catch (_) {
@@ -81,6 +95,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _importBackup() async {
     final zipPath = await BackupService.instance.pickBackupZipPath();
     if (zipPath == null || !mounted) return;
+
+    bool isEncrypted;
+    try {
+      isEncrypted = await BackupService.instance.isBackupFileEncrypted(zipPath);
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Fișierul selectat nu este o arhivă ZIP validă.'),
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+
+    String? password;
+    if (isEncrypted) {
+      password = await showDialog<String>(
+        context: context,
+        builder: (_) => _DecryptBackupDialog(zipPath: zipPath),
+      );
+      if (password == null || !mounted) return;
+    }
 
     final mode = await showDialog<BackupRestoreMode>(
       context: context,
@@ -114,6 +158,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         zipPath: zipPath,
         mode: mode,
         settings: provider.settings,
+        password: password,
       );
       await provider.reloadData();
       if (!mounted) return;
@@ -125,6 +170,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             '${result.restoredImagesCount} imagini restaurate.',
           ),
         ),
+      );
+    } on BackupPasswordException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.userMessage)),
       );
     } on FormatException catch (e) {
       if (!mounted) return;
@@ -418,7 +468,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   leading: const Icon(Icons.archive_outlined),
                   title: const Text('Exportă Backup (ZIP)'),
                   subtitle: const Text(
-                    'Salvează bonurile, magazinele și pozele într-o arhivă .zip',
+                    'Salvează bonurile, magazinele și pozele (.zip, opțional cu parolă)',
                   ),
                   trailing: _isBusyBackup
                       ? const SizedBox(
@@ -501,6 +551,284 @@ class _SectionHeader extends StatelessWidget {
           letterSpacing: 0.9,
         ),
       ),
+    );
+  }
+}
+
+class _ExportBackupChoice {
+  const _ExportBackupChoice({this.password});
+
+  final String? password;
+}
+
+class _ExportBackupDialog extends StatefulWidget {
+  const _ExportBackupDialog();
+
+  @override
+  State<_ExportBackupDialog> createState() => _ExportBackupDialogState();
+}
+
+class _ExportBackupDialogState extends State<_ExportBackupDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+
+  bool _encryptWithPassword = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_encryptWithPassword && !_formKey.currentState!.validate()) {
+      return;
+    }
+    Navigator.of(context).pop(
+      _ExportBackupChoice(
+        password: _encryptWithPassword ? _passwordController.text : null,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AlertDialog(
+      title: const Text('Exportă Backup (ZIP)'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Poți exporta arhiva direct sau o poți proteja opțional cu o parolă (criptare AES-256).',
+                style: TextStyle(
+                  color: p.textSecondary,
+                  fontSize: 13.5,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Protejează cu parolă'),
+                subtitle: const Text('Criptare standard ZIP AES-256'),
+                value: _encryptWithPassword,
+                onChanged: (v) {
+                  setState(() => _encryptWithPassword = v);
+                },
+              ),
+              if (_encryptWithPassword) ...[
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _passwordController,
+                  obscureText: _obscurePassword,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: 'Parolă backup',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.length < 4) {
+                      return 'Introdu cel puțin 4 caractere';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _confirmController,
+                  obscureText: _obscureConfirm,
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: InputDecoration(
+                    labelText: 'Confirmă parola',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(
+                      onPressed: () =>
+                          setState(() => _obscureConfirm = !_obscureConfirm),
+                      icon: Icon(
+                        _obscureConfirm
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ),
+                  ),
+                  validator: (val) {
+                    if (val != _passwordController.text) {
+                      return 'Parolele nu coincid';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Reține parola! Aplicația este 100% offline și nu o poate recupera dacă o uiți.',
+                  style: TextStyle(
+                    color: p.textSecondary,
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Anulează'),
+        ),
+        FilledButton.icon(
+          onPressed: _submit,
+          icon: Icon(
+            _encryptWithPassword
+                ? Icons.enhanced_encryption_outlined
+                : Icons.archive_outlined,
+            size: 18,
+          ),
+          label: Text(_encryptWithPassword ? 'Exportă criptat' : 'Exportă'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DecryptBackupDialog extends StatefulWidget {
+  const _DecryptBackupDialog({required this.zipPath});
+
+  final String zipPath;
+
+  @override
+  State<_DecryptBackupDialog> createState() => _DecryptBackupDialogState();
+}
+
+class _DecryptBackupDialogState extends State<_DecryptBackupDialog> {
+  final _passwordController = TextEditingController();
+  bool _obscurePassword = true;
+  bool _isChecking = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _verifyAndContinue() async {
+    final password = _passwordController.text;
+    if (password.isEmpty) {
+      setState(() => _errorText = 'Introdu parola backup-ului.');
+      return;
+    }
+
+    setState(() {
+      _isChecking = true;
+      _errorText = null;
+    });
+
+    try {
+      await BackupService.instance.verifyBackupPassword(
+        zipPath: widget.zipPath,
+        password: password,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(password);
+    } on BackupPasswordException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isChecking = false;
+        _errorText = e.userMessage;
+      });
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isChecking = false;
+        _errorText = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isChecking = false;
+        _errorText = 'Nu s-a putut decripta arhiva. Încearcă din nou.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return AlertDialog(
+      title: const Text('Backup protejat cu parolă'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Introdu parola folosită la crearea acestei arhive pentru a o decripta.',
+            style: TextStyle(
+              color: p.textSecondary,
+              fontSize: 13.5,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            autofocus: true,
+            enabled: !_isChecking,
+            onSubmitted: (_) => _verifyAndContinue(),
+            decoration: InputDecoration(
+              labelText: 'Parolă',
+              errorText: _errorText,
+              prefixIcon: const Icon(Icons.lock_open_rounded),
+              suffixIcon: IconButton(
+                onPressed: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isChecking ? null : () => Navigator.of(context).pop(),
+          child: const Text('Anulează'),
+        ),
+        FilledButton.icon(
+          onPressed: _isChecking ? null : _verifyAndContinue,
+          icon: _isChecking
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.lock_open_rounded, size: 18),
+          label: const Text('Deblochează'),
+        ),
+      ],
     );
   }
 }
