@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="scan_camera"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="ro.bonurigarantie.app.ACTION_SCAN"
+            android:targetPackage="ro.bonurigarantie.app"
+            android:targetClass="ro.bonurigarantie.app.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="open_checkout"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_checkout_short"
+        android:shortcutLongLabel="@string/shortcut_checkout_long">
+        <intent
+            android:action="ro.bonurigarantie.app.ACTION_CHECKOUT"
+            android:targetPackage="ro.bonurigarantie.app"
+            android:targetClass="ro.bonurigarantie.app.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="add_manual"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_manual_short"
+        android:shortcutLongLabel="@string/shortcut_manual_long">
+        <intent
+            android:action="ro.bonurigarantie.app.ACTION_MANUAL"
+            android:targetPackage="ro.bonurigarantie.app"
+            android:targetClass="ro.bonurigarantie.app.MainActivity" />
+    </shortcut>
+</shortcuts>

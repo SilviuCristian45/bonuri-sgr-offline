@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -66,6 +67,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final file = await BackupService.instance.exportBackupZip(
         password: choice.password,
       );
+      if (!mounted) return;
+      await context.read<AppProvider>().recordBackupCompleted();
       if (!mounted) return;
       final isEncrypted =
           choice.password != null && choice.password!.isNotEmpty;
@@ -464,6 +467,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: Icon(
+                    s.lastBackupAt != null
+                        ? Icons.verified_user_outlined
+                        : Icons.info_outline_rounded,
+                    color: provider.shouldRemindBackup ? p.warning : p.accent,
+                  ),
+                  title: Text(
+                    s.lastBackupAt != null
+                        ? 'Ultimul backup: ${DateFormat('dd.MM.yyyy, HH:mm').format(s.lastBackupAt!)}'
+                        : 'Niciun backup exportat încă',
+                  ),
+                  subtitle: Text(
+                    s.vouchersAddedSinceBackup > 0
+                        ? '${s.vouchersAddedSinceBackup} ${s.vouchersAddedSinceBackup == 1 ? 'bon nou adăugat' : 'bonuri noi adăugate'} de la ultimul backup'
+                        : 'Toate bonurile tale sunt sincronizate în ultimul backup.',
+                  ),
+                ),
+                Divider(color: p.border, height: 1),
                 ListTile(
                   leading: const Icon(Icons.archive_outlined),
                   title: const Text('Exportă Backup (ZIP)'),

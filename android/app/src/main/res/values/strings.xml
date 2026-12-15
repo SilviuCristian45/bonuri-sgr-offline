@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_scan_short">Scanează bon</string>
+    <string name="shortcut_scan_long">Scanează bon SGR cu camera</string>
+    <string name="shortcut_checkout_short">La casă</string>
+    <string name="shortcut_checkout_long">Deschide bonuri active pentru casă</string>
+    <string name="shortcut_manual_short">Adaugă manual</string>
+    <string name="shortcut_manual_long">Adaugă manual un bon SGR</string>
+    <string name="widget_description">Afișează totalul bonurilor SGR active și acces rapid la scanare și casă.</string>
+</resources>

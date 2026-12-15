@@ -10,17 +10,26 @@ import '../providers/app_provider.dart';
 import '../services/sgr_receipt_parser.dart';
 import '../theme/app_theme.dart';
 
+enum VoucherFormAction {
+  saved,
+  savedAndScanNext,
+}
+
 class VoucherFormScreen extends StatefulWidget {
   const VoucherFormScreen({
     super.key,
     this.existingVoucher,
     this.parsedReceipt,
     this.savedImagePath,
+    this.batchIndex,
+    this.batchTotal,
   });
 
   final SgrVoucher? existingVoucher;
   final ParsedSgrReceipt? parsedReceipt;
   final String? savedImagePath;
+  final int? batchIndex;
+  final int? batchTotal;
 
   @override
   State<VoucherFormScreen> createState() => _VoucherFormScreenState();
@@ -170,7 +179,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     });
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool scanNextAfterSave = false}) async {
     if (!_formKey.currentState!.validate()) return;
 
     final provider = context.read<AppProvider>();
@@ -257,7 +266,11 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
 
       _didSave = true;
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      Navigator.of(context).pop(
+        scanNextAfterSave
+            ? VoucherFormAction.savedAndScanNext
+            : VoucherFormAction.saved,
+      );
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -269,9 +282,18 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     final dateFmt = DateFormat('dd.MM.yyyy');
     final availableStores = context.watch<AppProvider>().allAvailableStores;
 
+    final isBatch = widget.batchIndex != null && widget.batchTotal != null;
+    final hasMoreInBatch =
+        isBatch && widget.batchIndex! < widget.batchTotal!;
+    final titleText = _isEditing
+        ? 'Editează bon'
+        : (isBatch
+            ? 'Confirmă bon (${widget.batchIndex}/${widget.batchTotal})'
+            : 'Confirmă bon');
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Editează bon' : 'Confirmă bon'),
+        title: Text(titleText),
       ),
       body: SafeArea(
         top: false,
@@ -520,19 +542,41 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
             SizedBox(
               height: 52,
               child: FilledButton.icon(
-                onPressed: _isSaving ? null : _save,
+                onPressed: _isSaving ? null : () => _save(),
                 icon: _isSaving
                     ? const SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.check_rounded, size: 20),
+                    : Icon(
+                        hasMoreInBatch
+                            ? Icons.arrow_forward_rounded
+                            : Icons.check_rounded,
+                        size: 20,
+                      ),
                 label: Text(
-                  _isEditing ? 'Salvează modificările' : 'Salvează bonul',
+                  _isEditing
+                      ? 'Salvează modificările'
+                      : (hasMoreInBatch
+                          ? 'Salvează și următorul (${widget.batchTotal! - widget.batchIndex!} rămase)'
+                          : 'Salvează bonul'),
                 ),
               ),
             ),
+            if (!_isEditing && !isBatch && widget.parsedReceipt != null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: _isSaving
+                      ? null
+                      : () => _save(scanNextAfterSave: true),
+                  icon: const Icon(Icons.camera_alt_outlined, size: 19),
+                  label: const Text('Salvează și scanează alt bon'),
+                ),
+              ),
+            ],
           ],
           ),
         ),

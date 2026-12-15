@@ -27,6 +27,8 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
   late List<String> _sessionVoucherIds;
   late PageController _pageController;
   int _currentIndex = 0;
+  double _sessionRecoveredAmount = 0.0;
+  int _sessionUsedCount = 0;
 
   @override
   void initState() {
@@ -193,10 +195,44 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
     }
   }
 
-  Future<void> _toggleUsed(AppProvider provider, SgrVoucher voucher) async {
+  Future<void> _toggleUsed(
+    AppProvider provider,
+    SgrVoucher voucher,
+    List<SgrVoucher> visibleVouchers,
+  ) async {
     final markAsUsed = !voucher.isUsed;
     await provider.markVoucherUsed(voucher, used: markAsUsed);
     if (!mounted) return;
+
+    setState(() {
+      if (markAsUsed) {
+        _sessionRecoveredAmount += voucher.amount;
+        _sessionUsedCount++;
+      } else {
+        _sessionRecoveredAmount =
+            (_sessionRecoveredAmount - voucher.amount).clamp(0.0, double.infinity);
+        if (_sessionUsedCount > 0) _sessionUsedCount--;
+      }
+    });
+
+    // Avans automat la următorul bon activ al aceluiași magazin în sesiunea de casă.
+    int? nextActiveIdx;
+    if (markAsUsed && visibleVouchers.length > 1) {
+      for (var i = _currentIndex + 1; i < visibleVouchers.length; i++) {
+        if (visibleVouchers[i].id != voucher.id && visibleVouchers[i].isActive) {
+          nextActiveIdx = i;
+          break;
+        }
+      }
+      if (nextActiveIdx == null) {
+        for (var i = 0; i < _currentIndex; i++) {
+          if (visibleVouchers[i].id != voucher.id && visibleVouchers[i].isActive) {
+            nextActiveIdx = i;
+            break;
+          }
+        }
+      }
+    }
 
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
@@ -206,7 +242,9 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
         duration: const Duration(seconds: 5),
         content: Text(
           markAsUsed
-              ? 'Bon marcat ca folosit. Notificările au fost anulate.'
+              ? (nextActiveIdx != null
+                  ? 'Bon folosit! Trecem la următorul bon...'
+                  : 'Bon marcat ca folosit. Notificările au fost anulate.')
               : 'Bon reactivat.',
         ),
         action: markAsUsed
@@ -214,11 +252,40 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
                 label: 'Anulează',
                 onPressed: () {
                   provider.markVoucherUsed(voucher, used: false);
+                  if (mounted) {
+                    setState(() {
+                      _sessionRecoveredAmount =
+                          (_sessionRecoveredAmount - voucher.amount)
+                              .clamp(0.0, double.infinity);
+                      if (_sessionUsedCount > 0) _sessionUsedCount--;
+                    });
+                    final originalIdx = visibleVouchers
+                        .indexWhere((v) => v.id == voucher.id);
+                    if (originalIdx >= 0 && _pageController.hasClients) {
+                      _pageController.animateToPage(
+                        originalIdx,
+                        duration: const Duration(milliseconds: 240),
+                        curve: Curves.easeOut,
+                      );
+                    }
+                  }
                 },
               )
             : null,
       ),
     );
+
+    if (nextActiveIdx != null) {
+      final targetIndex = nextActiveIdx;
+      Future<void>.delayed(const Duration(milliseconds: 320), () {
+        if (!mounted || !_pageController.hasClients) return;
+        _pageController.animateToPage(
+          targetIndex,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+        );
+      });
+    }
   }
 
   @override
@@ -299,6 +366,41 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
         top: false,
         child: Column(
           children: [
+          if (_sessionUsedCount > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                  color: p.accentSoft,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.accent.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 17,
+                      color: p.accent,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Scăzut acum: ${_sessionRecoveredAmount.toStringAsFixed(2).replaceAll('.', ',')} RON • '
+                        'Rămase: ${visibleVouchers.where((v) => v.isActive).length}',
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppTheme.tabularFigures,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (hasMultiple)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
@@ -343,8 +445,12 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
               onPageChanged: (index) {
                 setState(() => _currentIndex = index);
               },
-              itemBuilder: (ctx, idx) =>
-                  _buildWalletPassPage(ctx, provider, visibleVouchers[idx]),
+              itemBuilder: (ctx, idx) => _buildWalletPassPage(
+                ctx,
+                provider,
+                visibleVouchers[idx],
+                visibleVouchers,
+              ),
             ),
           ),
           ],
@@ -357,6 +463,7 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
     BuildContext context,
     AppProvider provider,
     SgrVoucher voucher,
+    List<SgrVoucher> visibleVouchers,
   ) {
     final p = context.palette;
     final dateFmt = DateFormat('dd.MM.yyyy');
@@ -550,7 +657,7 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
           width: double.infinity,
           height: 52,
           child: FilledButton.icon(
-            onPressed: () => _toggleUsed(provider, voucher),
+            onPressed: () => _toggleUsed(provider, voucher, visibleVouchers),
             style: voucher.isUsed
                 ? FilledButton.styleFrom(
                     backgroundColor: p.surfaceSubtle,

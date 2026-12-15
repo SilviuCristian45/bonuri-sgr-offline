@@ -21,6 +21,21 @@ class ScanResult {
   final String savedImagePath;
 }
 
+class BatchScanSummary {
+  const BatchScanSummary({
+    required this.validResults,
+    required this.skippedNonReceiptCount,
+    required this.failedCount,
+  });
+
+  final List<ScanResult> validResults;
+  final int skippedNonReceiptCount;
+  final int failedCount;
+
+  int get totalProcessed =>
+      validResults.length + skippedNonReceiptCount + failedCount;
+}
+
 class NotAnSgrReceiptException implements Exception {
   const NotAnSgrReceiptException();
 }
@@ -53,11 +68,81 @@ class OcrScannerService {
     );
     if (picked == null) return null;
 
-    final savedPath = await saveCompressedBackupImage(picked.path);
-    final inputImage = InputImage.fromFilePath(savedPath);
+    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    final barcodeScanner = BarcodeScanner(formats: [BarcodeFormat.all]);
+    try {
+      return await _processPickedPath(
+        picked.path,
+        textRecognizer: textRecognizer,
+        barcodeScanner: barcodeScanner,
+        customStores: customStores,
+      );
+    } finally {
+      await textRecognizer.close();
+      await barcodeScanner.close();
+    }
+  }
+
+  /// Permite selectarea și analiza în serie a mai multor poze din galerie (Batch Scan).
+  /// Returnează `null` dacă utilizatorul a anulat selecția.
+  Future<BatchScanSummary?> scanMultipleFromGallery({
+    List<String> customStores = const [],
+    void Function(int current, int total)? onProgress,
+  }) async {
+    final pickedList = await AuthService.instance.runWithoutRelock(
+      () => _picker.pickMultiImage(
+        imageQuality: 80,
+        maxWidth: 1600,
+        maxHeight: 2400,
+      ),
+    );
+    if (pickedList.isEmpty) return null;
+
+    final validResults = <ScanResult>[];
+    var skippedNonReceipt = 0;
+    var failedCount = 0;
 
     final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
     final barcodeScanner = BarcodeScanner(formats: [BarcodeFormat.all]);
+
+    try {
+      for (var i = 0; i < pickedList.length; i++) {
+        onProgress?.call(i + 1, pickedList.length);
+        try {
+          final res = await _processPickedPath(
+            pickedList[i].path,
+            textRecognizer: textRecognizer,
+            barcodeScanner: barcodeScanner,
+            customStores: customStores,
+          );
+          validResults.add(res);
+        } on NotAnSgrReceiptException {
+          skippedNonReceipt++;
+        } catch (e, st) {
+          debugPrint('Batch scan item ${i + 1} failed: $e\n$st');
+          failedCount++;
+        }
+      }
+    } finally {
+      await textRecognizer.close();
+      await barcodeScanner.close();
+    }
+
+    return BatchScanSummary(
+      validResults: validResults,
+      skippedNonReceiptCount: skippedNonReceipt,
+      failedCount: failedCount,
+    );
+  }
+
+  Future<ScanResult> _processPickedPath(
+    String sourcePath, {
+    required TextRecognizer textRecognizer,
+    required BarcodeScanner barcodeScanner,
+    List<String> customStores = const [],
+  }) async {
+    final savedPath = await saveCompressedBackupImage(sourcePath);
+    final inputImage = InputImage.fromFilePath(savedPath);
 
     try {
       final recognizedText = await textRecognizer.processImage(inputImage);
@@ -102,9 +187,6 @@ class OcrScannerService {
       throw const ReceiptScanException(
         'Imaginea selectată nu a putut fi citită. Încearcă o altă poză clară a bonului SGR.',
       );
-    } finally {
-      await textRecognizer.close();
-      await barcodeScanner.close();
     }
   }
 

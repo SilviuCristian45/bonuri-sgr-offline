@@ -13,6 +13,9 @@ class AppSettingsModel {
     this.themeMode = ThemeMode.system,
     this.autoMaxBrightness = true,
     this.hasAcceptedTerms = false,
+    this.groupByStore = false,
+    this.lastBackupAt,
+    this.vouchersAddedSinceBackup = 0,
   });
 
   /// Activează/dezactivează blocarea aplicației la pornire și la revenirea din background.
@@ -29,6 +32,9 @@ class AppSettingsModel {
   final ThemeMode themeMode;
   final bool autoMaxBrightness;
   final bool hasAcceptedTerms;
+  final bool groupByStore;
+  final DateTime? lastBackupAt;
+  final int vouchersAddedSinceBackup;
 
   List<int> get enabledWarningDays {
     final days = <int>[];
@@ -49,6 +55,10 @@ class AppSettingsModel {
     ThemeMode? themeMode,
     bool? autoMaxBrightness,
     bool? hasAcceptedTerms,
+    bool? groupByStore,
+    DateTime? lastBackupAt,
+    bool clearLastBackupAt = false,
+    int? vouchersAddedSinceBackup,
   }) {
     return AppSettingsModel(
       isAppLockEnabled: isAppLockEnabled ?? this.isAppLockEnabled,
@@ -61,6 +71,11 @@ class AppSettingsModel {
       themeMode: themeMode ?? this.themeMode,
       autoMaxBrightness: autoMaxBrightness ?? this.autoMaxBrightness,
       hasAcceptedTerms: hasAcceptedTerms ?? this.hasAcceptedTerms,
+      groupByStore: groupByStore ?? this.groupByStore,
+      lastBackupAt:
+          clearLastBackupAt ? null : (lastBackupAt ?? this.lastBackupAt),
+      vouchersAddedSinceBackup:
+          vouchersAddedSinceBackup ?? this.vouchersAddedSinceBackup,
     );
   }
 }

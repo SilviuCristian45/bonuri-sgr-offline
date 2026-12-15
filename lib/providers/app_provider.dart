@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_settings_model.dart';
 import '../models/sgr_voucher.dart';
 import '../services/database_service.dart';
+import '../services/home_widget_service.dart';
 import '../services/notification_service.dart';
 import '../services/sgr_receipt_parser.dart';
 
@@ -21,6 +23,27 @@ enum VoucherSortMode {
   newestFirst,
 }
 
+@immutable
+class StoreStatEntry {
+  const StoreStatEntry({
+    required this.storeName,
+    required this.totalAmount,
+    required this.activeAmount,
+    required this.recoveredAmount,
+    required this.totalCount,
+    required this.activeCount,
+    required this.usedCount,
+  });
+
+  final String storeName;
+  final double totalAmount;
+  final double activeAmount;
+  final double recoveredAmount;
+  final int totalCount;
+  final int activeCount;
+  final int usedCount;
+}
+
 class AppProvider extends ChangeNotifier {
   static const _kAppLockEnabled = 'is_app_lock_enabled';
   static const _kLockTimeout = 'lock_timeout_seconds';
@@ -32,6 +55,9 @@ class AppProvider extends ChangeNotifier {
   static const _kThemeMode = 'theme_mode';
   static const _kAutoBrightness = 'auto_max_brightness';
   static const _kHasAcceptedTerms = 'has_accepted_terms';
+  static const _kGroupByStore = 'group_by_store';
+  static const _kLastBackupAt = 'last_backup_at';
+  static const _kVouchersSinceBackup = 'vouchers_added_since_backup';
 
   List<SgrVoucher> _vouchers = [];
   List<String> _customStores = [];
@@ -41,6 +67,8 @@ class AppProvider extends ChangeNotifier {
   VoucherStatusFilter _statusFilter = VoucherStatusFilter.active;
   String? _selectedStore;
   VoucherSortMode _sortMode = VoucherSortMode.expiryAsc;
+  String _searchQuery = '';
+  bool _backupReminderDismissed = false;
 
   List<SgrVoucher> get allVouchers => List.unmodifiable(_vouchers);
   List<String> get customStores => List.unmodifiable(_customStores);
@@ -50,6 +78,8 @@ class AppProvider extends ChangeNotifier {
   VoucherStatusFilter get statusFilter => _statusFilter;
   String? get selectedStore => _selectedStore;
   VoucherSortMode get sortMode => _sortMode;
+  String get searchQuery => _searchQuery;
+  bool get groupByStore => _settings.groupByStore;
 
   /// Toate magazinele disponibile pentru autocomplete (cunoscute + personalizate).
   List<String> get allAvailableStores {
@@ -95,6 +125,179 @@ class AppProvider extends ChangeNotifier {
       )
       .length;
 
+  /// Suma activă disponibilă pentru un magazin anume (folosită pe chips și în modul La Casă).
+  double activeAmountForStore(String storeName) {
+    final normalized = storeName.trim().toLowerCase();
+    return _vouchers
+        .where(
+          (v) => v.isActive && v.storeName.trim().toLowerCase() == normalized,
+        )
+        .fold(0.0, (sum, v) => sum + v.amount);
+  }
+
+  /// Numărul de bonuri active pentru un magazin anume.
+  int activeCountForStore(String storeName) {
+    final normalized = storeName.trim().toLowerCase();
+    return _vouchers
+        .where(
+          (v) => v.isActive && v.storeName.trim().toLowerCase() == normalized,
+        )
+        .length;
+  }
+
+  /// Bonurile active care expiră în următoarele [days] zile, sortate de la cel mai urgent.
+  List<SgrVoucher> expiringWithinDays(int days) {
+    final list = _vouchers
+        .where((v) => v.isActive && v.daysUntilExpiry <= days)
+        .toList()
+      ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
+    return list;
+  }
+
+  /// Cel mai urgent bon activ (cel care expiră cel mai curând).
+  SgrVoucher? get mostUrgentActiveVoucher {
+    final active = _vouchers.where((v) => v.isActive).toList()
+      ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
+    return active.firstOrNull;
+  }
+
+  /// Estimare ambalaje reciclate (1 ambalaj SGR = 0,50 RON).
+  int get estimatedRecoveredPackages => (totalRecoveredAmount / 0.50).round();
+
+  int get estimatedActivePackages => (totalActiveAmount / 0.50).round();
+
+  int get estimatedTotalPackages =>
+      ((totalActiveAmount + totalRecoveredAmount) / 0.50).round();
+
+  double recoveredAmountInMonth(int year, int month) {
+    return _vouchers.where((v) {
+      if (!v.isUsed) return false;
+      final dt = v.usedAt ?? v.createdAt;
+      return dt.year == year && dt.month == month;
+    }).fold(0.0, (sum, v) => sum + v.amount);
+  }
+
+  double addedAmountInMonth(int year, int month) {
+    return _vouchers.where((v) {
+      return v.issueDate.year == year && v.issueDate.month == month;
+    }).fold(0.0, (sum, v) => sum + v.amount);
+  }
+
+  List<StoreStatEntry> get storeStats => computeStoreStats(_vouchers);
+
+  static List<StoreStatEntry> computeStoreStats(List<SgrVoucher> vouchers) {
+    final map = <String, List<SgrVoucher>>{};
+    for (final v in vouchers) {
+      final key = v.storeName.trim().isEmpty ? 'Necunoscut' : v.storeName.trim();
+      map.putIfAbsent(key, () => []).add(v);
+    }
+    final entries = map.entries.map((e) {
+      final items = e.value;
+      final activeAmt = items
+          .where((v) => v.isActive)
+          .fold(0.0, (sum, v) => sum + v.amount);
+      final recoveredAmt = items
+          .where((v) => v.isUsed)
+          .fold(0.0, (sum, v) => sum + v.amount);
+      final totalAmt = items.fold(0.0, (sum, v) => sum + v.amount);
+      return StoreStatEntry(
+        storeName: e.key,
+        totalAmount: totalAmt,
+        activeAmount: activeAmt,
+        recoveredAmount: recoveredAmt,
+        totalCount: items.length,
+        activeCount: items.where((v) => v.isActive).length,
+        usedCount: items.where((v) => v.isUsed).length,
+      );
+    }).toList()
+      ..sort((a, b) => b.totalAmount.compareTo(a.totalAmount));
+    return entries;
+  }
+
+  int? get daysSinceLastBackup {
+    final last = _settings.lastBackupAt;
+    if (last == null) return null;
+    return DateTime.now().difference(last).inDays;
+  }
+
+  /// Indică dacă merită afișat un reminder discret de backup local.
+  bool get shouldRemindBackup => evaluateBackupReminder(
+        totalVoucherCount: _vouchers.length,
+        lastBackupAt: _settings.lastBackupAt,
+        vouchersAddedSinceBackup: _settings.vouchersAddedSinceBackup,
+        dismissedInSession: _backupReminderDismissed,
+      );
+
+  static bool evaluateBackupReminder({
+    required int totalVoucherCount,
+    required DateTime? lastBackupAt,
+    required int vouchersAddedSinceBackup,
+    required bool dismissedInSession,
+    DateTime? now,
+  }) {
+    if (dismissedInSession) return false;
+    if (totalVoucherCount < 5) return false;
+    if (lastBackupAt == null) return true;
+    final ref = now ?? DateTime.now();
+    if (ref.difference(lastBackupAt).inDays >= 30) return true;
+    if (vouchersAddedSinceBackup >= 10) return true;
+    return false;
+  }
+
+  void dismissBackupReminderForSession() {
+    if (_backupReminderDismissed) return;
+    _backupReminderDismissed = true;
+    notifyListeners();
+  }
+
+  Future<void> recordBackupCompleted() async {
+    _backupReminderDismissed = false;
+    await updateSettings(
+      _settings.copyWith(
+        lastBackupAt: DateTime.now(),
+        vouchersAddedSinceBackup: 0,
+      ),
+    );
+  }
+
+  static bool matchesSearchQuery(SgrVoucher v, String query) {
+    final q = _normalizeForSearch(query);
+    if (q.isEmpty) return true;
+
+    final store = _normalizeForSearch(v.storeName);
+    if (store.contains(q)) return true;
+
+    final notes = _normalizeForSearch(v.notes ?? '');
+    if (notes.contains(q)) return true;
+
+    final barcode = v.barcodeValue.trim().toLowerCase();
+    if (barcode.contains(q)) return true;
+
+    final amountDot = v.amount.toStringAsFixed(2);
+    final amountComma = amountDot.replaceAll('.', ',');
+    if (amountDot.contains(q) || amountComma.contains(q)) return true;
+
+    return false;
+  }
+
+  static String _normalizeForSearch(String raw) {
+    const map = {
+      'ă': 'a',
+      'â': 'a',
+      'î': 'i',
+      'ș': 's',
+      'ş': 's',
+      'ț': 't',
+      'ţ': 't',
+    };
+    final lower = raw.trim().toLowerCase();
+    final buf = StringBuffer();
+    for (final ch in lower.split('')) {
+      buf.write(map[ch] ?? ch);
+    }
+    return buf.toString();
+  }
+
   List<SgrVoucher> get filteredVouchers {
     final filtered = _vouchers.where((v) {
       switch (_statusFilter) {
@@ -111,6 +314,11 @@ class AppProvider extends ChangeNotifier {
 
       if (_selectedStore != null &&
           v.storeName.toLowerCase() != _selectedStore!.toLowerCase()) {
+        return false;
+      }
+
+      if (_searchQuery.trim().isNotEmpty &&
+          !matchesSearchQuery(v, _searchQuery)) {
         return false;
       }
       return true;
@@ -154,12 +362,14 @@ class AppProvider extends ChangeNotifier {
         )) {
       _selectedStore = null;
     }
+    unawaited(HomeWidgetService.instance.updateFromVouchers(_vouchers));
     notifyListeners();
   }
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final themeIdx = prefs.getInt(_kThemeMode) ?? ThemeMode.system.index;
+    final lastBackupRaw = prefs.getString(_kLastBackupAt);
     _settings = AppSettingsModel(
       isAppLockEnabled: prefs.getBool(_kAppLockEnabled) ?? true,
       lockTimeoutSeconds: prefs.getInt(_kLockTimeout) ?? 30,
@@ -171,6 +381,10 @@ class AppProvider extends ChangeNotifier {
       themeMode: ThemeMode.values[themeIdx.clamp(0, ThemeMode.values.length - 1)],
       autoMaxBrightness: prefs.getBool(_kAutoBrightness) ?? true,
       hasAcceptedTerms: prefs.getBool(_kHasAcceptedTerms) ?? false,
+      groupByStore: prefs.getBool(_kGroupByStore) ?? false,
+      lastBackupAt:
+          lastBackupRaw != null ? DateTime.tryParse(lastBackupRaw) : null,
+      vouchersAddedSinceBackup: prefs.getInt(_kVouchersSinceBackup) ?? 0,
     );
   }
 
@@ -184,6 +398,10 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> setThemeMode(ThemeMode mode) async {
     await updateSettings(_settings.copyWith(themeMode: mode));
+  }
+
+  Future<void> setGroupByStore(bool grouped) async {
+    await updateSettings(_settings.copyWith(groupByStore: grouped));
   }
 
   Future<void> updateSettings(
@@ -204,6 +422,16 @@ class AppProvider extends ChangeNotifier {
     await prefs.setInt(_kThemeMode, updated.themeMode.index);
     await prefs.setBool(_kAutoBrightness, updated.autoMaxBrightness);
     await prefs.setBool(_kHasAcceptedTerms, updated.hasAcceptedTerms);
+    await prefs.setBool(_kGroupByStore, updated.groupByStore);
+    if (updated.lastBackupAt != null) {
+      await prefs.setString(
+        _kLastBackupAt,
+        updated.lastBackupAt!.toIso8601String(),
+      );
+    } else {
+      await prefs.remove(_kLastBackupAt);
+    }
+    await prefs.setInt(_kVouchersSinceBackup, updated.vouchersAddedSinceBackup);
 
     if (rescheduleNotifications) {
       await NotificationService.instance.rescheduleAll(_vouchers, _settings);
@@ -225,6 +453,12 @@ class AppProvider extends ChangeNotifier {
   void setSortMode(VoucherSortMode mode) {
     if (_sortMode == mode) return;
     _sortMode = mode;
+    notifyListeners();
+  }
+
+  void setSearchQuery(String query) {
+    if (_searchQuery == query) return;
+    _searchQuery = query;
     notifyListeners();
   }
 
@@ -254,6 +488,11 @@ class AppProvider extends ChangeNotifier {
     await DatabaseService.instance.insertVoucher(voucher);
     await _ensureCustomStoreSaved(voucher.storeName);
     await NotificationService.instance.scheduleForVoucher(voucher, _settings);
+    await updateSettings(
+      _settings.copyWith(
+        vouchersAddedSinceBackup: _settings.vouchersAddedSinceBackup + 1,
+      ),
+    );
     await reloadData();
   }
 
