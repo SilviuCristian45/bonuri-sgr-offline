@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/app_provider.dart';
 import '../services/ocr_scanner_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/voucher_card.dart';
 import 'settings_screen.dart';
 import 'voucher_detail_screen.dart';
@@ -82,50 +83,53 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openAddOptionsSheet() {
+    final p = context.palette;
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Adaugă bon SGR',
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 12),
-              ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.camera_alt_rounded),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                child: Text(
+                  'Adaugă bon',
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
                 ),
-                title: const Text('Scanează cu camera'),
-                subtitle: const Text('OCR + cod de bare 100% local'),
+              ),
+              _SheetOption(
+                icon: Icons.camera_alt_outlined,
+                title: 'Scanează cu camera',
+                subtitle: 'Recunoaștere text (OCR) și cod de bare local',
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _startScan(ImageSource.camera);
                 },
               ),
-              ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.photo_library_rounded),
-                ),
-                title: const Text('Importă din galerie'),
-                subtitle: const Text('Alege o poză existentă cu bonul SGR'),
+              const SizedBox(height: 8),
+              _SheetOption(
+                icon: Icons.photo_library_outlined,
+                title: 'Importă din galerie',
+                subtitle: 'Selectează o fotografie existentă cu bonul',
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _startScan(ImageSource.gallery);
                 },
               ),
-              ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.edit_note_rounded),
-                ),
-                title: const Text('Adaugă manual'),
-                subtitle: const Text('Introdu datele bonului fără scanare'),
+              const SizedBox(height: 8),
+              _SheetOption(
+                icon: Icons.edit_outlined,
+                title: 'Adaugă manual',
+                subtitle: 'Completează rapid magazinul, suma și data',
                 onTap: () {
                   Navigator.of(ctx).pop();
                   Navigator.of(context).push<bool>(
@@ -148,8 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
     final vouchers = provider.filteredVouchers;
     final stores = provider.presentStores;
 
@@ -157,14 +160,11 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         Scaffold(
           appBar: AppBar(
-            title: const Text(
-              'Bonuri Garanție',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
+            title: const Text('Bonuri Garanție'),
             actions: [
               PopupMenuButton<VoucherSortMode>(
                 tooltip: 'Sortează',
-                icon: const Icon(Icons.sort_rounded),
+                icon: const Icon(Icons.swap_vert_rounded),
                 initialValue: provider.sortMode,
                 onSelected: provider.setSortMode,
                 itemBuilder: (_) => const [
@@ -191,62 +191,92 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   );
                 },
-                icon: const Icon(Icons.settings_rounded),
+                icon: const Icon(Icons.settings_outlined),
               ),
+              const SizedBox(width: 4),
             ],
           ),
           body: provider.isLoading
               ? const Center(child: CircularProgressIndicator())
               : CustomScrollView(
                   slivers: [
-                    // Card rezumat
+                    // Bloc rezumat minimalist cu bordură 1px (fără gradient)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                         child: Container(
                           padding: const EdgeInsets.all(20),
                           decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                colors.primary,
-                                colors.tertiary,
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(22),
+                            color: p.surface,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: p.border, width: 1),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Total disponibil',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: colors.onPrimary.withValues(alpha: 0.85),
+                                'DISPONIBIL',
+                                style: TextStyle(
+                                  color: p.textSecondary,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.9,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                _formatRon(provider.totalActiveAmount),
-                                style: theme.textTheme.headlineLarge?.copyWith(
-                                  color: colors.onPrimary,
-                                  fontWeight: FontWeight.w900,
-                                ),
+                              const SizedBox(height: 6),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  Text(
+                                    provider.totalActiveAmount
+                                        .toStringAsFixed(2)
+                                        .replaceAll('.', ','),
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 36,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -1.0,
+                                      height: 1.05,
+                                      fontFeatures: AppTheme.tabularFigures,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'RON',
+                                    style: TextStyle(
+                                      color: p.accent,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 16),
+                              Divider(color: p.border, height: 1),
+                              const SizedBox(height: 14),
                               Row(
                                 children: [
-                                  _SummaryPill(
-                                    icon: Icons.confirmation_number_rounded,
-                                    label: '${provider.activeCount} active',
-                                    textColor: colors.onPrimary,
+                                  Expanded(
+                                    child: _MetricItem(
+                                      label: 'Bonuri active',
+                                      value: '${provider.activeCount}',
+                                    ),
                                   ),
-                                  const SizedBox(width: 10),
-                                  _SummaryPill(
-                                    icon: Icons.savings_rounded,
-                                    label:
-                                        'Recuperat: ${_formatRon(provider.totalRecoveredAmount)}',
-                                    textColor: colors.onPrimary,
+                                  Container(
+                                    width: 1,
+                                    height: 28,
+                                    color: p.border,
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: _MetricItem(
+                                      label: 'Total recuperat',
+                                      value: _formatRon(
+                                        provider.totalRecoveredAmount,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -284,16 +314,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
 
-                    // Filtrare rapidă după magazin (chips)
+                    // Chips minimaliste pentru magazine
                     if (stores.isNotEmpty)
                       SliverToBoxAdapter(
                         child: SizedBox(
                           height: 52,
                           child: ListView(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
-                            ),
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                             scrollDirection: Axis.horizontal,
                             children: [
                               Padding(
@@ -326,7 +353,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
 
-                    // Lista de bonuri sau stare goală
+                    // Lista de bonuri sau Empty State minimalist
                     if (vouchers.isEmpty)
                       SliverFillRemaining(
                         hasScrollBody: false,
@@ -336,29 +363,58 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.receipt_long_rounded,
-                                  size: 64,
-                                  color: colors.outline,
+                                Container(
+                                  width: 56,
+                                  height: 56,
+                                  decoration: BoxDecoration(
+                                    color: p.surfaceSubtle,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: p.border),
+                                  ),
+                                  child: Icon(
+                                    Icons.receipt_long_outlined,
+                                    size: 26,
+                                    color: p.textSecondary,
+                                  ),
                                 ),
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 16),
                                 Text(
                                   provider.statusFilter ==
                                           VoucherStatusFilter.active
-                                      ? 'Nu ai bonuri SGR active'
-                                      : 'Niciun bon în această categorie',
-                                  style: theme.textTheme.titleMedium?.copyWith(
+                                      ? 'Niciun bon activ'
+                                      : 'Niciun bon în această listă',
+                                  style: TextStyle(
+                                    color: p.textPrimary,
+                                    fontSize: 16,
                                     fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
                                   ),
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Apasă pe „Scanează bon” pentru a adăuga primul tău voucher SGR.',
+                                  provider.statusFilter ==
+                                          VoucherStatusFilter.active
+                                      ? 'Scanează un bon de garanție pentru a-i urmări valoarea și data expirării.'
+                                      : 'Bonurile din această categorie vor apărea aici.',
                                   textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
+                                  style: TextStyle(
+                                    color: p.textSecondary,
+                                    fontSize: 13.5,
+                                    height: 1.45,
                                   ),
                                 ),
+                                if (provider.statusFilter ==
+                                    VoucherStatusFilter.active) ...[
+                                  const SizedBox(height: 20),
+                                  OutlinedButton.icon(
+                                    onPressed: _openAddOptionsSheet,
+                                    icon: const Icon(
+                                      Icons.document_scanner_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Adaugă primul bon'),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -366,7 +422,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       )
                     else
                       SliverPadding(
-                        padding: const EdgeInsets.only(top: 4, bottom: 96),
+                        padding: const EdgeInsets.only(top: 10, bottom: 96),
                         sliver: SliverList.builder(
                           itemCount: vouchers.length,
                           itemBuilder: (ctx, idx) {
@@ -390,8 +446,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
           floatingActionButton: FloatingActionButton.extended(
             onPressed: _isScanning ? null : _openAddOptionsSheet,
-            icon: const Icon(Icons.document_scanner_rounded),
-            label: const Text('Scanează bon'),
+            icon: const Icon(Icons.document_scanner_outlined, size: 20),
+            label: const Text(
+              'Scanează bon',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
         ),
         if (_isScanning)
@@ -408,11 +467,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const CircularProgressIndicator(),
+                        const SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        ),
                         const SizedBox(height: 16),
                         Text(
-                          'Se analizează bonul local (OCR + cod de bare)...',
-                          style: theme.textTheme.bodyMedium?.copyWith(
+                          'Se analizează bonul local...',
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -428,39 +493,108 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _SummaryPill extends StatelessWidget {
-  const _SummaryPill({
-    required this.icon,
-    required this.label,
-    required this.textColor,
-  });
+class _MetricItem extends StatelessWidget {
+  const _MetricItem({required this.label, required this.value});
 
-  final IconData icon;
   final String label;
-  final Color textColor;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15, color: textColor),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: textColor,
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
-            ),
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: p.textSecondary,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
           ),
-        ],
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: TextStyle(
+            color: p.textPrimary,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            fontFeatures: AppTheme.tabularFigures,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SheetOption extends StatelessWidget {
+  const _SheetOption({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      color: p.background,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: p.border, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: p.border),
+                ),
+                child: Icon(icon, size: 20, color: p.accent),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: p.textSecondary,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: p.textSecondary, size: 20),
+            ],
+          ),
+        ),
       ),
     );
   }

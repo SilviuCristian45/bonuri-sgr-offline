@@ -1,13 +1,14 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/sgr_voucher.dart';
 import '../providers/app_provider.dart';
 import '../services/sgr_receipt_parser.dart';
+import '../theme/app_theme.dart';
 
 class VoucherFormScreen extends StatefulWidget {
   const VoucherFormScreen({
@@ -43,7 +44,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   bool _didSave = false;
 
   static const _barcodeTypes = <String, String>{
-    'code128': 'Code 128 (standard SGR)',
+    'code128': 'Code 128 (standard)',
     'ean13': 'EAN-13',
     'ean8': 'EAN-8',
     'itf': 'Interleaved 2 of 5 (ITF)',
@@ -152,7 +153,8 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   }
 
   void _applyExpiryPresetMonths(int months) {
-    final totalMonths = (_issueDate.year * 12 + (_issueDate.month - 1)) + months;
+    final totalMonths =
+        (_issueDate.year * 12 + (_issueDate.month - 1)) + months;
     final newYear = totalMonths ~/ 12;
     final newMonth = (totalMonths % 12) + 1;
     final maxDay = DateTime(newYear, newMonth + 1, 0).day;
@@ -182,7 +184,8 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
       if (!mounted) return;
       if (duplicate != null) {
         final dateFmt = DateFormat('dd.MM.yyyy');
-        final dupAmount = duplicate.amount.toStringAsFixed(2).replaceAll('.', ',');
+        final dupAmount =
+            duplicate.amount.toStringAsFixed(2).replaceAll('.', ',');
         final statusLabel = duplicate.isUsed
             ? 'folosit'
             : (duplicate.isExpired ? 'expirat' : 'activ');
@@ -262,25 +265,28 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
     final dateFmt = DateFormat('dd.MM.yyyy');
     final availableStores = context.watch<AppProvider>().allAvailableStores;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Editează bon SGR' : 'Confirmă bon SGR'),
+        title: Text(_isEditing ? 'Editează bon' : 'Confirmă bon'),
       ),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             if (_imagePath != null && File(_imagePath!).existsSync()) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: p.border, width: 1),
+                ),
+                clipBehavior: Clip.antiAlias,
                 child: SizedBox(
-                  height: 160,
+                  height: 152,
                   width: double.infinity,
                   child: Image.file(
                     File(_imagePath!),
@@ -313,10 +319,9 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                   focusNode: focusNode,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
-                    labelText: 'Magazin *',
+                    labelText: 'Magazin',
                     hintText: 'ex. Supermarket, Magazin local',
-                    prefixIcon: Icon(Icons.storefront_rounded),
-                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.storefront_outlined),
                   ),
                   validator: (val) {
                     if (val == null || val.trim().isEmpty) {
@@ -327,7 +332,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                 );
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -337,12 +342,15 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppTheme.tabularFigures,
+                    ),
                     decoration: const InputDecoration(
-                      labelText: 'Sumă (RON) *',
+                      labelText: 'Sumă (RON)',
                       hintText: 'ex. 3.50',
-                      prefixIcon: Icon(Icons.payments_rounded),
+                      prefixIcon: Icon(Icons.payments_outlined),
                       suffixText: 'RON',
-                      border: OutlineInputBorder(),
                     ),
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
@@ -357,35 +365,38 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                     },
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Column(
                   children: [
                     Row(
                       children: [
-                        IconButton.filledTonal(
+                        _StepperButton(
                           tooltip: '-0,50 RON',
+                          icon: Icons.remove_rounded,
                           onPressed: () => _stepAmount(-0.50),
-                          icon: const Icon(Icons.remove_rounded),
                         ),
-                        const SizedBox(width: 4),
-                        IconButton.filledTonal(
+                        const SizedBox(width: 6),
+                        _StepperButton(
                           tooltip: '+0,50 RON',
+                          icon: Icons.add_rounded,
                           onPressed: () => _stepAmount(0.50),
-                          icon: const Icon(Icons.add_rounded),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 4),
                     Text(
                       '±0,50 RON',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      style: TextStyle(
+                        color: p.textSecondary,
+                        fontSize: 11,
+                        fontFeatures: AppTheme.tabularFigures,
                       ),
                     ),
                   ],
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
@@ -405,7 +416,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               children: [
@@ -418,28 +429,29 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                   onPressed: () => _applyExpiryPresetMonths(6),
                 ),
                 ActionChip(
-                  label: const Text('+12 luni (standard)'),
+                  label: const Text('+12 luni'),
                   onPressed: () => _applyExpiryPresetMonths(12),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _barcodeController,
+              style: const TextStyle(
+                fontFeatures: AppTheme.tabularFigures,
+              ),
               decoration: const InputDecoration(
                 labelText: 'Cod de bare',
                 hintText: 'Valoare numerică sau alfanumerică',
                 prefixIcon: Icon(Icons.qr_code_rounded),
-                border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _barcodeType,
               decoration: const InputDecoration(
                 labelText: 'Format cod de bare',
-                prefixIcon: Icon(Icons.view_week_rounded),
-                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.view_week_outlined),
               ),
               items: _barcodeTypes.entries
                   .map(
@@ -453,53 +465,109 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                 if (val != null) setState(() => _barcodeType = val);
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _notesController,
               maxLines: 2,
               decoration: const InputDecoration(
                 labelText: 'Notițe (opțional)',
-                hintText: 'ex. magazinul de lângă casă',
+                hintText: 'Detalii utile pentru tine',
                 prefixIcon: Icon(Icons.notes_rounded),
-                border: OutlineInputBorder(),
               ),
             ),
             if (_rawOcrText.trim().isNotEmpty) ...[
-              const SizedBox(height: 16),
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: const Text('Text OCR detectat (verificare)'),
-                children: [
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: SelectableText(
-                      _rawOcrText,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                      ),
+              const SizedBox(height: 14),
+              Card(
+                child: ExpansionTile(
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  title: Text(
+                    'Text OCR detectat',
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: p.background,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: SelectableText(
+                          _rawOcrText,
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
             const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _isSaving ? null : _save,
-              icon: _isSaving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check_rounded),
-              label: Text(_isEditing ? 'Salvează modificările' : 'Salvează bonul'),
+            SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: _isSaving ? null : _save,
+                icon: _isSaving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check_rounded, size: 20),
+                label: Text(
+                  _isEditing ? 'Salvează modificările' : 'Salvează bonul',
+                ),
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepperButton extends StatelessWidget {
+  const _StepperButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: p.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: p.border, width: 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Icon(icon, size: 20, color: p.textPrimary),
+          ),
         ),
       ),
     );
@@ -519,22 +587,22 @@ class _DateTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          border: const OutlineInputBorder(),
-          suffixIcon: const Icon(Icons.calendar_today_rounded, size: 18),
+          suffixIcon: const Icon(Icons.calendar_today_outlined, size: 17),
         ),
         child: Text(
           value,
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: colors.onSurface,
+          style: TextStyle(
+            color: p.textPrimary,
+            fontSize: 15,
             fontWeight: FontWeight.w600,
+            fontFeatures: AppTheme.tabularFigures,
           ),
         ),
       ),

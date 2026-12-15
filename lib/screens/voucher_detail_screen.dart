@@ -10,6 +10,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../models/sgr_voucher.dart';
 import '../providers/app_provider.dart';
+import '../theme/app_theme.dart';
 import 'voucher_form_screen.dart';
 
 class VoucherDetailScreen extends StatefulWidget {
@@ -150,10 +151,11 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
   }
 
   Future<void> _confirmDelete(SgrVoucher voucher) async {
+    final p = context.palette;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Șterge bonul SGR?'),
+        title: const Text('Șterge bonul?'),
         content: Text(
           'Bonul de ${voucher.amount.toStringAsFixed(2).replaceAll('.', ',')} RON de la ${voucher.storeName} și imaginea asociată vor fi șterse definitiv.',
         ),
@@ -164,8 +166,8 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-              foregroundColor: Theme.of(ctx).colorScheme.onError,
+              backgroundColor: p.danger,
+              foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Șterge'),
@@ -222,6 +224,7 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
+    final p = context.palette;
     final voucherMap = {for (final v in provider.allVouchers) v.id: v};
     final visibleVouchers = _sessionVoucherIds
         .map((id) => voucherMap[id])
@@ -238,8 +241,6 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
     final safeIndex = _currentIndex.clamp(0, visibleVouchers.length - 1);
     final currentVoucher = visibleVouchers[safeIndex];
     final hasMultiple = visibleVouchers.length > 1;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -252,18 +253,21 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
               ),
             ),
             if (hasMultiple) ...[
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
+                  color: p.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: p.border, width: 1),
                 ),
                 child: Text(
                   '${safeIndex + 1} / ${visibleVouchers.length}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.onPrimaryContainer,
-                    fontWeight: FontWeight.w700,
+                  style: TextStyle(
+                    color: p.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppTheme.tabularFigures,
                   ),
                 ),
               ),
@@ -281,20 +285,21 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
                 ),
               );
             },
-            icon: const Icon(Icons.edit_rounded),
+            icon: const Icon(Icons.edit_outlined),
           ),
           IconButton(
             tooltip: 'Șterge',
             onPressed: () => _confirmDelete(currentVoucher),
             icon: const Icon(Icons.delete_outline_rounded),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
         children: [
           if (hasMultiple)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -306,12 +311,14 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
                               curve: Curves.easeOut,
                             )
                         : null,
-                    icon: const Icon(Icons.chevron_left_rounded),
+                    icon: const Icon(Icons.chevron_left_rounded, size: 20),
                   ),
                   Text(
-                    'Glisează între bonurile ${currentVoucher.storeName}',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
+                    'Glisează între bonuri',
+                    style: TextStyle(
+                      color: p.textSecondary,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                   IconButton(
@@ -322,7 +329,7 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
                               curve: Curves.easeOut,
                             )
                         : null,
-                    icon: const Icon(Icons.chevron_right_rounded),
+                    icon: const Icon(Icons.chevron_right_rounded, size: 20),
                   ),
                 ],
               ),
@@ -335,7 +342,7 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
                 setState(() => _currentIndex = index);
               },
               itemBuilder: (ctx, idx) =>
-                  _buildVoucherPage(ctx, provider, visibleVouchers[idx]),
+                  _buildWalletPassPage(ctx, provider, visibleVouchers[idx]),
             ),
           ),
         ],
@@ -343,245 +350,293 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
     );
   }
 
-  Widget _buildVoucherPage(
+  Widget _buildWalletPassPage(
     BuildContext context,
     AppProvider provider,
     SgrVoucher voucher,
   ) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
     final dateFmt = DateFormat('dd.MM.yyyy');
     final amountStr = voucher.amount.toStringAsFixed(2).replaceAll('.', ',');
     final hasImage =
         voucher.imagePath != null && File(voucher.imagePath!).existsSync();
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
-        // Card principal Mod Casă de Marcat
-        Card(
-          color: Colors.white,
-          elevation: 2,
-          shape: RoundedRectangleBorder(
+        // Card Wallet Pass (cu zonă cod de bare mereu alb pur #FFFFFF)
+        Container(
+          decoration: BoxDecoration(
+            color: p.surface,
             borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: p.border, width: 1),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Antet Pass: Magazin + Sumă mare tabulară
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
+                            voucher.isUsed
+                                ? 'FOLOSIT'
+                                : (voucher.isExpired
+                                    ? 'EXPIRAT'
+                                    : 'MOD CASĂ DE MARCAT'),
+                            style: TextStyle(
+                              color: voucher.isUsed || voucher.isExpired
+                                  ? p.textSecondary
+                                  : p.accent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
                             voucher.storeName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: Colors.black87,
-                              fontWeight: FontWeight.w800,
+                            style: TextStyle(
+                              color: p.textPrimary,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
                             ),
                           ),
+                          const SizedBox(height: 4),
                           Text(
-                            voucher.isUsed
-                                ? 'Bon deja folosit'
-                                : (voucher.isExpired
-                                    ? 'Bon expirat'
-                                    : 'Mod Casă de Marcat • Ecran activ'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: Colors.black54,
+                            'Expiră ${dateFmt.format(voucher.expiryDate)}',
+                            style: TextStyle(
+                              color: p.textSecondary,
+                              fontSize: 13,
+                              fontFeatures: AppTheme.tabularFigures,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F766E),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        '$amountStr RON',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                if (voucher.barcodeValue.isNotEmpty) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 20,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.black12),
-                    ),
-                    child: BarcodeWidget(
-                      barcode: _resolveBarcode(
-                        voucher.barcodeType,
-                        voucher.barcodeValue,
-                      ),
-                      data: voucher.barcodeValue,
-                      width: double.infinity,
-                      height: voucher.barcodeType == 'qr' ? 180 : 110,
-                      color: Colors.black,
-                      backgroundColor: Colors.white,
-                      style: const TextStyle(
-                        color: Colors.black,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.5,
-                      ),
-                      errorBuilder: (_, _) => Center(
-                        child: SelectableText(
-                          voucher.barcodeValue,
-                          style: const TextStyle(
-                            color: Colors.black,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          amountStr,
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.8,
+                            height: 1.05,
+                            fontFeatures: AppTheme.tabularFigures,
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton.icon(
-                    onPressed: () {
-                      Clipboard.setData(
-                        ClipboardData(text: voucher.barcodeValue),
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          behavior: SnackBarBehavior.floating,
-                          content: Text('Codul de bare a fost copiat.'),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.copy_rounded, size: 16),
-                    label: const Text('Copiază codul'),
-                  ),
-                ] else ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Column(
-                      children: [
-                        Icon(
-                          Icons.qr_code_scanner_rounded,
-                          size: 36,
-                          color: Colors.black45,
-                        ),
-                        SizedBox(height: 8),
                         Text(
-                          'Fără cod de bare salvat.\nPoți arăta poza originală a bonului mai jos.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.black54),
+                          'RON',
+                          style: TextStyle(
+                            color: p.accent,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ],
-            ),
+                  ],
+                ),
+              ),
+              Divider(color: p.border, height: 1),
+
+              // Zonă cod de bare — MEREU alb pur (#FFFFFF) inclusiv în Dark Mode
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+                child: voucher.barcodeValue.isNotEmpty
+                    ? Column(
+                        children: [
+                          BarcodeWidget(
+                            barcode: _resolveBarcode(
+                              voucher.barcodeType,
+                              voucher.barcodeValue,
+                            ),
+                            data: voucher.barcodeValue,
+                            width: double.infinity,
+                            height: voucher.barcodeType == 'qr' ? 180 : 112,
+                            color: Colors.black,
+                            backgroundColor: Colors.white,
+                            style: const TextStyle(
+                              color: Color(0xFF111827),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 1.6,
+                              fontFeatures: AppTheme.tabularFigures,
+                            ),
+                            errorBuilder: (_, _) => Center(
+                              child: SelectableText(
+                                voucher.barcodeValue,
+                                style: const TextStyle(
+                                  color: Color(0xFF111827),
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: AppTheme.tabularFigures,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextButton.icon(
+                            onPressed: () {
+                              Clipboard.setData(
+                                ClipboardData(text: voucher.barcodeValue),
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Codul de bare a fost copiat.'),
+                                ),
+                              );
+                            },
+                            icon: const Icon(
+                              Icons.copy_outlined,
+                              size: 15,
+                              color: Color(0xFF0D9468),
+                            ),
+                            label: const Text(
+                              'Copiază codul',
+                              style: TextStyle(color: Color(0xFF0D9468)),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.qr_code_scanner_rounded,
+                              size: 32,
+                              color: Colors.grey.shade500,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Fără cod de bare salvat.\nPoți deschide poza originală a bonului mai jos.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.grey.shade600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
 
-        // Comutator luminozitate maximă
-        Card(
-          child: SwitchListTile(
-            secondary: Icon(
-              _maxBrightnessActive
-                  ? Icons.brightness_high_rounded
-                  : Icons.brightness_medium_rounded,
-              color: colors.primary,
-            ),
-            title: const Text('Luminozitate maximă la casă'),
-            subtitle: const Text(
-              'Ecranul rămâne aprins și revine la normal la ieșire',
-            ),
-            value: _maxBrightnessActive,
-            onChanged: _setMaxBrightness,
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Buton principal Marchează ca folosit / Reactivează
+        // Acțiune principală ușor de atins cu degetul mare
         SizedBox(
           width: double.infinity,
           height: 52,
           child: FilledButton.icon(
             onPressed: () => _toggleUsed(provider, voucher),
-            style: FilledButton.styleFrom(
-              backgroundColor:
-                  voucher.isUsed ? colors.secondary : colors.primary,
-            ),
+            style: voucher.isUsed
+                ? FilledButton.styleFrom(
+                    backgroundColor: p.surfaceSubtle,
+                    foregroundColor: p.textPrimary,
+                    side: BorderSide(color: p.border, width: 1),
+                  )
+                : null,
             icon: Icon(
               voucher.isUsed
                   ? Icons.undo_rounded
-                  : Icons.check_circle_rounded,
+                  : Icons.check_circle_outline_rounded,
+              size: 20,
             ),
             label: Text(
               voucher.isUsed
-                  ? 'Reactivează bonul (nefolosit)'
+                  ? 'Reactivează bonul'
                   : 'Marchează ca folosit',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
 
-        // Detalii bon
+        // Controale rapide (Luminozitate + Poză originală) într-un card grupat
+        Card(
+          child: Column(
+            children: [
+              SwitchListTile(
+                secondary: Icon(
+                  _maxBrightnessActive
+                      ? Icons.brightness_high_outlined
+                      : Icons.brightness_medium_outlined,
+                  size: 22,
+                  color: _maxBrightnessActive ? p.accent : p.textSecondary,
+                ),
+                title: const Text('Luminozitate maximă'),
+                subtitle: const Text(
+                  'Ecranul rămâne aprins și revine la normal la ieșire',
+                ),
+                value: _maxBrightnessActive,
+                onChanged: _setMaxBrightness,
+              ),
+              if (hasImage) ...[
+                Divider(color: p.border, height: 1),
+                ListTile(
+                  leading: Icon(
+                    Icons.image_outlined,
+                    size: 22,
+                    color: p.textSecondary,
+                  ),
+                  title: const Text('Vezi poza originală a bonului'),
+                  subtitle: const Text('Deschide pe tot ecranul cu zoom'),
+                  trailing: Icon(
+                    Icons.open_in_full_rounded,
+                    size: 18,
+                    color: p.textSecondary,
+                  ),
+                  onTap: () => _openFullImage(voucher.imagePath!),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Detalii bon (date tabulare)
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Column(
               children: [
                 _DetailRow(
-                  icon: Icons.calendar_today_rounded,
                   label: 'Data emiterii',
                   value: dateFmt.format(voucher.issueDate),
                 ),
-                const Divider(height: 20),
+                Divider(color: p.border, height: 22),
                 _DetailRow(
-                  icon: Icons.event_available_rounded,
                   label: 'Data expirării',
                   value: dateFmt.format(voucher.expiryDate),
                 ),
                 if (voucher.isUsed && voucher.usedAt != null) ...[
-                  const Divider(height: 20),
+                  Divider(color: p.border, height: 22),
                   _DetailRow(
-                    icon: Icons.check_circle_outline_rounded,
                     label: 'Folosit la',
                     value: dateFmt.format(voucher.usedAt!),
                   ),
                 ],
                 if (voucher.notes != null && voucher.notes!.isNotEmpty) ...[
-                  const Divider(height: 20),
+                  Divider(color: p.border, height: 22),
                   _DetailRow(
-                    icon: Icons.notes_rounded,
                     label: 'Notițe',
                     value: voucher.notes!,
                   ),
@@ -590,65 +645,6 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
             ),
           ),
         ),
-
-        if (hasImage) ...[
-          const SizedBox(height: 16),
-          Text(
-            'Poza originală a bonului (apasă pentru zoom)',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          GestureDetector(
-            onTap: () => _openFullImage(voucher.imagePath!),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Stack(
-                alignment: Alignment.bottomRight,
-                children: [
-                  Image.file(
-                    File(voucher.imagePath!),
-                    width: double.infinity,
-                    height: 220,
-                    fit: BoxFit.cover,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.zoom_in_rounded,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'Mărește',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -656,27 +652,23 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
 
 class _DetailRow extends StatelessWidget {
   const _DetailRow({
-    required this.icon,
     required this.label,
     required this.value,
   });
 
-  final IconData icon;
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
     return Row(
       children: [
-        Icon(icon, size: 20, color: colors.primary),
-        const SizedBox(width: 12),
         Text(
           label,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: colors.onSurfaceVariant,
+          style: TextStyle(
+            color: p.textSecondary,
+            fontSize: 13.5,
           ),
         ),
         const Spacer(),
@@ -684,8 +676,11 @@ class _DetailRow extends StatelessWidget {
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+            style: TextStyle(
+              color: p.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              fontFeatures: AppTheme.tabularFigures,
             ),
           ),
         ),

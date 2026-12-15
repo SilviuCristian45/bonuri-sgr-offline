@@ -10,6 +10,7 @@ import 'providers/app_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/terms_screen.dart';
 import 'services/notification_service.dart';
+import 'theme/app_theme.dart';
 import 'widgets/auth_gate.dart';
 
 Future<void> main() async {
@@ -46,8 +47,6 @@ class BonuriSgrApp extends StatelessWidget {
       (p) => p.settings.themeMode,
     );
 
-    const seedColor = Color(0xFF0F766E);
-
     return MaterialApp(
       title: 'Bonuri Garanție',
       debugShowCheckedModeBanner: false,
@@ -61,32 +60,8 @@ class BonuriSgrApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
       ],
       themeMode: themeMode,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seedColor,
-          brightness: Brightness.light,
-        ),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: seedColor,
-          brightness: Brightness.dark,
-        ),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-      ),
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
       home: const AuthGate(
         child: TermsConsentGate(
           child: HomeScreen(),

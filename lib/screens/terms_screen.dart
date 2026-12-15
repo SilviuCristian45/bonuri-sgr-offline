@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/app_provider.dart';
+import '../theme/app_theme.dart';
 
 /// Ecran afișat o singură dată la prima deschidere (după `AuthGate`)
 /// până când utilizatorul acceptă termenii și condițiile.
@@ -25,15 +26,14 @@ class _FirstLaunchTermsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
 
     return PopScope(
       canPop: false,
       child: Scaffold(
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+            padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
             child: Column(
               children: [
                 Expanded(
@@ -41,58 +41,81 @@ class _FirstLaunchTermsScreen extends StatelessWidget {
                     children: [
                       Center(
                         child: Container(
-                          padding: const EdgeInsets.all(18),
+                          width: 68,
+                          height: 68,
                           decoration: BoxDecoration(
-                            color: colors.primaryContainer,
-                            shape: BoxShape.circle,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: p.border, width: 1),
                           ),
-                          child: Icon(
-                            Icons.recycling_rounded,
-                            size: 48,
-                            color: colors.onPrimaryContainer,
+                          clipBehavior: Clip.antiAlias,
+                          child: Image.asset(
+                            'assets/icon/app_icon.png',
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              color: p.accentSoft,
+                              child: Icon(
+                                Icons.recycling_rounded,
+                                size: 32,
+                                color: p.accent,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 18),
                       Text(
                         'Bine ai venit în Bonuri Garanție',
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.4,
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         'Înainte să începi, te rugăm să reții câteva informații importante:',
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
+                        style: TextStyle(
+                          color: p.textSecondary,
+                          fontSize: 14,
+                          height: 1.45,
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      const _ConsentBullet(
-                        icon: Icons.receipt_long_rounded,
-                        title: 'Nu ține loc de bon fizic oficial',
-                        subtitle:
-                            'Aplicația are rol exclusiv de organizare și referință. Păstrează bonul pe hârtie acolo unde magazinul îl solicită.',
-                      ),
-                      const _ConsentBullet(
-                        icon: Icons.account_balance_outlined,
-                        title: 'Aplicație independentă',
-                        subtitle:
-                            'Aplicație independentă, neafiliată cu RetuRO sau cu lanțurile comerciale.',
-                      ),
-                      const _ConsentBullet(
-                        icon: Icons.volunteer_activism_rounded,
-                        title: 'Scop educațional & utilitar',
-                        subtitle:
-                            'Proiect independent creat pentru a reduce pierderea bonurilor pe hârtie și a ușura gestionarea și experiența cu sistemul de garanție-returnare.',
-                      ),
-                      const _ConsentBullet(
-                        icon: Icons.lock_outline_rounded,
-                        title: '100% local și privat (Offline)',
-                        subtitle:
-                            'Toate bonurile, pozele și scanările OCR rămân exclusiv pe telefonul tău, fără conturi sau servere externe.',
+                      const SizedBox(height: 22),
+                      Card(
+                        child: Column(
+                          children: [
+                            const _ConsentRow(
+                              icon: Icons.receipt_long_outlined,
+                              title: 'Nu ține loc de bon fizic oficial',
+                              subtitle:
+                                  'Aplicația are rol exclusiv de organizare și referință. Păstrează bonul pe hârtie acolo unde magazinul îl solicită.',
+                            ),
+                            Divider(color: p.border, height: 1),
+                            const _ConsentRow(
+                              icon: Icons.account_balance_outlined,
+                              title: 'Aplicație independentă',
+                              subtitle:
+                                  'Aplicație independentă, neafiliată cu RetuRO sau cu lanțurile comerciale.',
+                            ),
+                            Divider(color: p.border, height: 1),
+                            const _ConsentRow(
+                              icon: Icons.volunteer_activism_outlined,
+                              title: 'Scop educațional și utilitar',
+                              subtitle:
+                                  'Proiect independent creat pentru a reduce pierderea bonurilor pe hârtie și a ușura gestionarea și experiența cu sistemul de garanție-returnare.',
+                            ),
+                            Divider(color: p.border, height: 1),
+                            const _ConsentRow(
+                              icon: Icons.lock_outline_rounded,
+                              title: '100% local și privat (Offline)',
+                              subtitle:
+                                  'Toate bonurile, pozele și scanările OCR rămân exclusiv pe telefonul tău, fără conturi sau servere externe.',
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -106,7 +129,7 @@ class _FirstLaunchTermsScreen extends StatelessWidget {
                       ),
                     );
                   },
-                  icon: const Icon(Icons.description_outlined, size: 18),
+                  icon: const Icon(Icons.description_outlined, size: 17),
                   label: const Text('Citește termenii compleți'),
                 ),
                 const SizedBox(height: 8),
@@ -115,14 +138,8 @@ class _FirstLaunchTermsScreen extends StatelessWidget {
                   height: 52,
                   child: FilledButton.icon(
                     onPressed: () => context.read<AppProvider>().acceptTerms(),
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text(
-                      'Am înțeles și accept',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    icon: const Icon(Icons.check_rounded, size: 20),
+                    label: const Text('Am înțeles și accept'),
                   ),
                 ),
               ],
@@ -134,8 +151,8 @@ class _FirstLaunchTermsScreen extends StatelessWidget {
   }
 }
 
-class _ConsentBullet extends StatelessWidget {
-  const _ConsentBullet({
+class _ConsentRow extends StatelessWidget {
+  const _ConsentRow({
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -147,41 +164,39 @@ class _ConsentBullet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: colors.primary, size: 22),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.all(15),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: p.accent, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      height: 1.4,
-                    ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: p.textSecondary,
+                    fontSize: 13,
+                    height: 1.4,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -192,62 +207,73 @@ class TermsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Termeni și condiții'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: colors.primaryContainer,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  color: colors.onPrimaryContainer,
-                  size: 28,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Proiect independent cu scop educațional',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: colors.onPrimaryContainer,
-                          fontWeight: FontWeight.w800,
-                        ),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: p.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Image.asset(
+                      'assets/icon/app_icon.png',
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Icon(
+                        Icons.info_outline_rounded,
+                        color: p.accent,
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Bonuri Garanție este o aplicație independentă, neafiliată cu RetuRO sau cu lanțurile comerciale, creată cu scop educațional și utilitar pentru a reduce pierderea bonurilor pe hârtie și a ușura gestionarea acestora.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onPrimaryContainer,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Proiect independent cu scop educațional',
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Bonuri Garanție este o aplicație independentă, neafiliată cu RetuRO sau cu lanțurile comerciale, creată cu scop educațional și utilitar pentru a reduce pierderea bonurilor pe hârtie și a ușura gestionarea acestora.',
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 13.5,
+                            height: 1.45,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           const _TermsCard(
-            icon: Icons.receipt_long_rounded,
+            icon: Icons.receipt_long_outlined,
             title: '1. Nu ține loc de bon fizic original',
             body:
-                'Aplicația are rol exclusiv de organizare și evidență personală a bonurilor/voucherelor SGR. '
+                'Aplicația are rol exclusiv de organizare și evidență personală a bonurilor/voucherelor de garanție-returnare. '
                 'Codul de bare și fotografia salvate în aplicație NU înlocuiesc oficial bonul fizic tipărit pe hârtie. '
                 'Anumite magazine sau case de marcat pot solicita prezentarea bonului original pe hârtie; '
                 'utilizatorul este singurul responsabil pentru păstrarea bonurilor fizice acolo unde este necesar.',
@@ -263,7 +289,7 @@ class TermsScreen extends StatelessWidget {
                 'deținătorilor lor de drept și sunt utilizate strict pentru organizarea personală.',
           ),
           const _TermsCard(
-            icon: Icons.volunteer_activism_rounded,
+            icon: Icons.volunteer_activism_outlined,
             title: '3. Scopul aplicației',
             body:
                 'Bonuri Garanție este un proiect independent realizat în scop educațional — și, sperăm, util '
@@ -281,7 +307,7 @@ class TermsScreen extends StatelessWidget {
                 '100% local pe telefon.',
           ),
           const _TermsCard(
-            icon: Icons.gavel_rounded,
+            icon: Icons.gavel_outlined,
             title: '5. Limitarea răspunderii',
             body:
                 'Aplicația este oferită „ca atare”, fără garanții privind recunoașterea fără erori prin OCR '
@@ -294,12 +320,12 @@ class TermsScreen extends StatelessWidget {
           Center(
             child: Text(
               'Bonuri Garanție • Aplicație locală offline',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
+              style: TextStyle(
+                color: p.textSecondary,
+                fontSize: 12,
               ),
             ),
           ),
-          const SizedBox(height: 24),
         ],
       ),
     );
@@ -319,11 +345,9 @@ class _TermsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
+    final p = context.palette;
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -331,13 +355,15 @@ class _TermsCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon, size: 20, color: colors.primary),
+                Icon(icon, size: 19, color: p.accent),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -346,9 +372,10 @@ class _TermsCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               body,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-                height: 1.45,
+              style: TextStyle(
+                color: p.textSecondary,
+                fontSize: 13.5,
+                height: 1.5,
               ),
             ),
           ],

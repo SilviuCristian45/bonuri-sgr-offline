@@ -182,6 +182,10 @@ class AppProvider extends ChangeNotifier {
     await updateSettings(_settings.copyWith(isAppLockEnabled: enabled));
   }
 
+  Future<void> setThemeMode(ThemeMode mode) async {
+    await updateSettings(_settings.copyWith(themeMode: mode));
+  }
+
   Future<void> updateSettings(
     AppSettingsModel updated, {
     bool rescheduleNotifications = false,

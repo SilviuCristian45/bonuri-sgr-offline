@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/sgr_voucher.dart';
+import '../theme/app_theme.dart';
 
 class VoucherCard extends StatelessWidget {
   const VoucherCard({
@@ -15,155 +16,168 @@ class VoucherCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
     final dateFmt = DateFormat('dd.MM.yyyy');
     final amountStr = voucher.amount.toStringAsFixed(2).replaceAll('.', ',');
-    final badge = _badgeStyle(voucher, colors);
+    final badge = _badgeStyle(voucher, p);
+    final letter = voucher.storeName.trim().isNotEmpty
+        ? voucher.storeName.trim()[0].toUpperCase()
+        : 'B';
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              _StoreAvatar(storeName: voucher.storeName),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            voucher.storeName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '$amountStr RON',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: voucher.isUsed
-                                ? colors.onSurfaceVariant
-                                : colors.primary,
-                          ),
-                        ),
-                      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      child: Material(
+        color: p.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: p.border, width: 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                // Monogramă circulară discretă pe fundal neutru
+                Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: p.surfaceSubtle,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: p.border, width: 1),
+                  ),
+                  child: Text(
+                    letter,
+                    style: TextStyle(
+                      color: voucher.isUsed ? p.textSecondary : p.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.event_rounded,
-                          size: 14,
-                          color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        voucher.storeName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: voucher.isUsed ? p.textSecondary : p.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.2,
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Expiră: ${dateFmt.format(voucher.expiryDate)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badge.background,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            badge.label,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: badge.foreground,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (voucher.barcodeValue.isNotEmpty) ...[
-                      const SizedBox(height: 4),
+                      ),
+                      const SizedBox(height: 5),
                       Row(
                         children: [
-                          Icon(
-                            Icons.qr_code_2_rounded,
-                            size: 14,
-                            color: colors.onSurfaceVariant,
+                          Text(
+                            'Expiră ${dateFmt.format(voucher.expiryDate)}',
+                            style: TextStyle(
+                              color: p.textSecondary,
+                              fontSize: 12.5,
+                              fontFeatures: AppTheme.tabularFigures,
+                            ),
                           ),
-                          const SizedBox(width: 4),
-                          Expanded(
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: badge.background,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
                             child: Text(
-                              voucher.barcodeValue,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                fontFamily: 'monospace',
+                              badge.label,
+                              style: TextStyle(
+                                color: badge.foreground,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: AppTheme.tabularFigures,
                               ),
                             ),
                           ),
                         ],
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      amountStr,
+                      style: TextStyle(
+                        color: voucher.isUsed ? p.textSecondary : p.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        fontFeatures: AppTheme.tabularFigures,
+                      ),
+                    ),
+                    Text(
+                      'RON',
+                      style: TextStyle(
+                        color: p.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  _BadgeInfo _badgeStyle(SgrVoucher v, ColorScheme colors) {
+  _BadgeInfo _badgeStyle(SgrVoucher v, AppPalette p) {
     final days = v.daysUntilExpiry;
     switch (v.urgency) {
       case VoucherExpiryUrgency.used:
         return _BadgeInfo(
           label: 'Folosit',
-          background: colors.surfaceContainerHighest,
-          foreground: colors.onSurfaceVariant,
+          background: p.surfaceSubtle,
+          foreground: p.textSecondary,
         );
       case VoucherExpiryUrgency.expired:
         return _BadgeInfo(
           label: 'Expirat',
-          background: colors.errorContainer,
-          foreground: colors.onErrorContainer,
+          background: p.dangerSoft,
+          foreground: p.danger,
         );
       case VoucherExpiryUrgency.critical:
         final label = days == 0
-            ? 'Expiră azi!'
-            : (days == 1 ? 'Expiră mâine' : '$days zile');
+            ? 'Azi'
+            : (days == 1 ? 'Mâine' : '${days}z');
         return _BadgeInfo(
           label: label,
-          background: Colors.red.shade100,
-          foreground: Colors.red.shade900,
+          background: p.dangerSoft,
+          foreground: p.danger,
         );
       case VoucherExpiryUrgency.warning:
         return _BadgeInfo(
-          label: '$days zile',
-          background: Colors.orange.shade100,
-          foreground: Colors.orange.shade900,
+          label: '${days}z',
+          background: p.warningSoft,
+          foreground: p.warning,
         );
       case VoucherExpiryUrgency.safe:
         return _BadgeInfo(
-          label: '$days zile',
-          background: Colors.green.shade100,
-          foreground: Colors.green.shade900,
+          label: '${days}z',
+          background: p.safeSoft,
+          foreground: p.safe,
         );
     }
   }
@@ -179,57 +193,4 @@ class _BadgeInfo {
   final String label;
   final Color background;
   final Color foreground;
-}
-
-class _StoreAvatar extends StatelessWidget {
-  const _StoreAvatar({required this.storeName});
-
-  final String storeName;
-
-  Color _storeColor(String name) {
-    switch (name.toLowerCase()) {
-      case 'lidl':
-        return const Color(0xFF0050AA);
-      case 'kaufland':
-        return const Color(0xFFE10915);
-      case 'carrefour':
-        return const Color(0xFF004E9E);
-      case 'penny':
-        return const Color(0xFFCD1719);
-      case 'mega image':
-        return const Color(0xFFD61F26);
-      case 'profi':
-        return const Color(0xFFE30613);
-      case 'auchan':
-        return const Color(0xFFE0001A);
-      case 'selgros':
-        return const Color(0xFFC8102E);
-      case 'metro':
-        return const Color(0xFF002D72);
-      case 'ladoipași':
-        return const Color(0xFF007A33);
-      default:
-        return const Color(0xFF0F766E);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = _storeColor(storeName);
-    final letter = storeName.trim().isNotEmpty
-        ? storeName.trim()[0].toUpperCase()
-        : 'S';
-    return CircleAvatar(
-      radius: 22,
-      backgroundColor: bg,
-      foregroundColor: Colors.white,
-      child: Text(
-        letter,
-        style: const TextStyle(
-          fontWeight: FontWeight.w800,
-          fontSize: 18,
-        ),
-      ),
-    );
-  }
 }

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/app_provider.dart';
 import '../services/auth_service.dart';
+import '../theme/app_theme.dart';
 
 enum _GateStatus {
   checking,
@@ -153,19 +154,27 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
     switch (_state) {
       case _GateStatus.unlocked:
         return widget.child;
 
       case _GateStatus.checking:
-        return const Scaffold(
+        return Scaffold(
           body: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('Se verifică securitatea dispozitivului...'),
+                const SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Se verifică securitatea...',
+                  style: TextStyle(color: p.textSecondary, fontSize: 14),
+                ),
               ],
             ),
           ),
@@ -186,6 +195,32 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 }
 
+class _AppBrandIcon extends StatelessWidget {
+  const _AppBrandIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      width: 72,
+      height: 72,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.border, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image.asset(
+        'assets/icon/app_icon.png',
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Container(
+          color: p.accentSoft,
+          child: Icon(Icons.lock_outline_rounded, size: 32, color: p.accent),
+        ),
+      ),
+    );
+  }
+}
+
 class _SecurityRecommendationScreen extends StatelessWidget {
   const _SecurityRecommendationScreen({
     required this.onOpenSettings,
@@ -199,8 +234,7 @@ class _SecurityRecommendationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
 
     return Scaffold(
       body: SafeArea(
@@ -209,33 +243,26 @@ class _SecurityRecommendationScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.shield_outlined,
-                  size: 60,
-                  color: colors.onPrimaryContainer,
-                ),
-              ),
+              const _AppBrandIcon(),
               const SizedBox(height: 24),
               Text(
-                'Protejează-ți bonurile (recomandat)',
+                'Protejează-ți bonurile',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Text(
-                'Dispozitivul tău nu are configurată o metodă de blocare a ecranului (PIN, model, parolă, amprentă sau Face ID). Îți recomandăm să o activezi pentru a-ți proteja bonurile, dar poți continua și fără blocare — o poți activa oricând din Setări.',
+                'Dispozitivul tău nu are configurată o metodă de blocare a ecranului (PIN, model, parolă, amprentă sau Face ID). Îți recomandăm să o activezi, dar poți continua și fără blocare — o poți schimba oricând din Setări.',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  height: 1.45,
+                style: TextStyle(
+                  color: p.textSecondary,
+                  fontSize: 14,
+                  height: 1.5,
                 ),
               ),
               const SizedBox(height: 32),
@@ -243,24 +270,23 @@ class _SecurityRecommendationScreen extends StatelessWidget {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: onOpenSettings,
-                  icon: const Icon(Icons.security_rounded),
+                  icon: const Icon(Icons.security_outlined, size: 19),
                   label: const Text('Deschide setările de securitate'),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
-                child: OutlinedButton.icon(
+                child: OutlinedButton(
                   onPressed: onContinueWithoutLock,
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: const Text('Continuă fără blocare'),
+                  child: const Text('Continuă fără blocare'),
                 ),
               ),
               const SizedBox(height: 8),
               TextButton.icon(
                 onPressed: onRecheck,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Am configurat deja securitatea — Reverifică'),
+                icon: const Icon(Icons.refresh_rounded, size: 17),
+                label: const Text('Reverifică'),
               ),
             ],
           ),
@@ -277,8 +303,7 @@ class _LockedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final p = context.palette;
 
     return Scaffold(
       body: SafeArea(
@@ -287,32 +312,26 @@ class _LockedScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.lock_rounded,
-                  size: 56,
-                  color: colors.onPrimaryContainer,
-                ),
-              ),
+              const _AppBrandIcon(),
               const SizedBox(height: 24),
               Text(
                 'Bonuri Garanție este blocată',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(
                 'Confirmă identitatea cu amprenta, Face ID, PIN-ul, modelul sau parola telefonului.',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
+                style: TextStyle(
+                  color: p.textSecondary,
+                  fontSize: 14,
+                  height: 1.5,
                 ),
               ),
               const SizedBox(height: 32),
@@ -320,7 +339,7 @@ class _LockedScreen extends StatelessWidget {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: onUnlock,
-                  icon: const Icon(Icons.fingerprint_rounded),
+                  icon: const Icon(Icons.fingerprint_rounded, size: 20),
                   label: const Text('Deblochează'),
                 ),
               ),

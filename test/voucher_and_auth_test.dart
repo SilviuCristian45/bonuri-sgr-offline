@@ -1,6 +1,9 @@
 import 'package:bonuri_sgr/models/sgr_voucher.dart';
+import 'package:bonuri_sgr/providers/app_provider.dart';
 import 'package:bonuri_sgr/services/auth_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('SgrVoucher duplicate detection', () {
@@ -94,6 +97,24 @@ void main() {
       );
       expect(decisionSecured, StartupAuthDecision.allowImmediateAccess);
       expect(decisionUnsecured, StartupAuthDecision.allowImmediateAccess);
+    });
+  });
+
+  group('ThemeMode persistence', () {
+    test('salvează și persistă themeMode în SharedPreferences', () async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = AppProvider();
+      expect(provider.settings.themeMode, ThemeMode.system);
+
+      await provider.setThemeMode(ThemeMode.dark);
+      expect(provider.settings.themeMode, ThemeMode.dark);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('theme_mode'), ThemeMode.dark.index);
+
+      await provider.setThemeMode(ThemeMode.light);
+      expect(provider.settings.themeMode, ThemeMode.light);
+      expect(prefs.getInt('theme_mode'), ThemeMode.light.index);
     });
   });
 }
