@@ -1,0 +1,197 @@
+import 'package:flutter/foundation.dart';
+
+enum VoucherExpiryUrgency {
+  expired,
+  critical, // < 7 zile
+  warning, // 7 - 29 zile
+  safe, // >= 30 zile
+  used,
+}
+
+@immutable
+class SgrVoucher {
+  const SgrVoucher({
+    required this.id,
+    required this.storeName,
+    required this.amount,
+    required this.issueDate,
+    required this.expiryDate,
+    required this.barcodeValue,
+    required this.barcodeType,
+    this.imagePath,
+    this.notes,
+    this.isUsed = false,
+    this.usedAt,
+    this.rawOcrText = '',
+    required this.createdAt,
+  });
+
+  final String id;
+  final String storeName;
+  final double amount;
+  final DateTime issueDate;
+  final DateTime expiryDate;
+  final String barcodeValue;
+  final String barcodeType;
+  final String? imagePath;
+  final String? notes;
+  final bool isUsed;
+  final DateTime? usedAt;
+  final String rawOcrText;
+  final DateTime createdAt;
+
+  DateTime get _expiryEndOfDay => DateTime(
+        expiryDate.year,
+        expiryDate.month,
+        expiryDate.day,
+        23,
+        59,
+        59,
+      );
+
+  bool get isExpired => !isUsed && DateTime.now().isAfter(_expiryEndOfDay);
+
+  bool get isActive => !isUsed && !isExpired;
+
+  int get daysUntilExpiry {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final exp = DateTime(expiryDate.year, expiryDate.month, expiryDate.day);
+    return exp.difference(today).inDays;
+  }
+
+  VoucherExpiryUrgency get urgency {
+    if (isUsed) return VoucherExpiryUrgency.used;
+    final days = daysUntilExpiry;
+    if (days < 0) return VoucherExpiryUrgency.expired;
+    if (days < 7) return VoucherExpiryUrgency.critical;
+    if (days < 30) return VoucherExpiryUrgency.warning;
+    return VoucherExpiryUrgency.safe;
+  }
+
+  /// Cheie stabilă folosită pentru deduplicare la import backup.
+  String get dedupeKey {
+    if (barcodeValue.trim().isNotEmpty) {
+      return 'bc:${barcodeValue.trim().toLowerCase()}';
+    }
+    final datePart =
+        '${issueDate.year}-${issueDate.month.toString().padLeft(2, '0')}-${issueDate.day.toString().padLeft(2, '0')}';
+    return 'meta:${storeName.trim().toLowerCase()}|${amount.toStringAsFixed(2)}|$datePart';
+  }
+
+  SgrVoucher copyWith({
+    String? id,
+    String? storeName,
+    double? amount,
+    DateTime? issueDate,
+    DateTime? expiryDate,
+    String? barcodeValue,
+    String? barcodeType,
+    String? imagePath,
+    bool clearImagePath = false,
+    String? notes,
+    bool clearNotes = false,
+    bool? isUsed,
+    DateTime? usedAt,
+    bool clearUsedAt = false,
+    String? rawOcrText,
+    DateTime? createdAt,
+  }) {
+    return SgrVoucher(
+      id: id ?? this.id,
+      storeName: storeName ?? this.storeName,
+      amount: amount ?? this.amount,
+      issueDate: issueDate ?? this.issueDate,
+      expiryDate: expiryDate ?? this.expiryDate,
+      barcodeValue: barcodeValue ?? this.barcodeValue,
+      barcodeType: barcodeType ?? this.barcodeType,
+      imagePath: clearImagePath ? null : (imagePath ?? this.imagePath),
+      notes: clearNotes ? null : (notes ?? this.notes),
+      isUsed: isUsed ?? this.isUsed,
+      usedAt: clearUsedAt ? null : (usedAt ?? this.usedAt),
+      rawOcrText: rawOcrText ?? this.rawOcrText,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'storeName': storeName,
+      'amount': amount,
+      'issueDate': issueDate.toIso8601String(),
+      'expiryDate': expiryDate.toIso8601String(),
+      'barcodeValue': barcodeValue,
+      'barcodeType': barcodeType,
+      'imagePath': imagePath,
+      'notes': notes,
+      'isUsed': isUsed ? 1 : 0,
+      'usedAt': usedAt?.toIso8601String(),
+      'rawOcrText': rawOcrText,
+      'createdAt': createdAt.toIso8601String(),
+    };
+  }
+
+  factory SgrVoucher.fromMap(Map<String, dynamic> map) {
+    return SgrVoucher(
+      id: map['id'] as String,
+      storeName: map['storeName'] as String,
+      amount: (map['amount'] as num).toDouble(),
+      issueDate: DateTime.parse(map['issueDate'] as String),
+      expiryDate: DateTime.parse(map['expiryDate'] as String),
+      barcodeValue: (map['barcodeValue'] as String?) ?? '',
+      barcodeType: (map['barcodeType'] as String?) ?? 'code128',
+      imagePath: map['imagePath'] as String?,
+      notes: map['notes'] as String?,
+      isUsed: (map['isUsed'] == 1) || (map['isUsed'] == true),
+      usedAt: map['usedAt'] != null
+          ? DateTime.tryParse(map['usedAt'] as String)
+          : null,
+      rawOcrText: (map['rawOcrText'] as String?) ?? '',
+      createdAt: DateTime.parse(map['createdAt'] as String),
+    );
+  }
+
+  Map<String, dynamic> toBackupJson({String? relativeImageName}) {
+    return {
+      'id': id,
+      'storeName': storeName,
+      'amount': amount,
+      'issueDate': issueDate.toIso8601String(),
+      'expiryDate': expiryDate.toIso8601String(),
+      'barcodeValue': barcodeValue,
+      'barcodeType': barcodeType,
+      'imageFile': relativeImageName,
+      'notes': notes,
+      'isUsed': isUsed,
+      'usedAt': usedAt?.toIso8601String(),
+      'rawOcrText': rawOcrText,
+      'createdAt': createdAt.toIso8601String(),
+    };
+  }
+
+  factory SgrVoucher.fromBackupJson(
+    Map<String, dynamic> json, {
+    String? resolvedImagePath,
+  }) {
+    return SgrVoucher(
+      id: json['id'] as String,
+      storeName: json['storeName'] as String,
+      amount: (json['amount'] as num).toDouble(),
+      issueDate: DateTime.parse(json['issueDate'] as String),
+      expiryDate: DateTime.parse(json['expiryDate'] as String),
+      barcodeValue: (json['barcodeValue'] as String?) ?? '',
+      barcodeType: (json['barcodeType'] as String?) ?? 'code128',
+      imagePath: resolvedImagePath,
+      notes: json['notes'] as String?,
+      isUsed: (json['isUsed'] == true) || (json['isUsed'] == 1),
+      usedAt: json['usedAt'] != null
+          ? DateTime.tryParse(json['usedAt'] as String)
+          : null,
+      rawOcrText: (json['rawOcrText'] as String?) ?? '',
+      createdAt: json['createdAt'] != null
+          ? DateTime.parse(json['createdAt'] as String)
+          : DateTime.now(),
+    );
+  }
+}

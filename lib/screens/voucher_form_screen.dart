@@ -1,0 +1,489 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
+
+import '../models/sgr_voucher.dart';
+import '../providers/app_provider.dart';
+import '../services/sgr_receipt_parser.dart';
+
+class VoucherFormScreen extends StatefulWidget {
+  const VoucherFormScreen({
+    super.key,
+    this.existingVoucher,
+    this.parsedReceipt,
+    this.savedImagePath,
+  });
+
+  final SgrVoucher? existingVoucher;
+  final ParsedSgrReceipt? parsedReceipt;
+  final String? savedImagePath;
+
+  @override
+  State<VoucherFormScreen> createState() => _VoucherFormScreenState();
+}
+
+class _VoucherFormScreenState extends State<VoucherFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _uuid = const Uuid();
+
+  late TextEditingController _storeController;
+  late TextEditingController _amountController;
+  late TextEditingController _barcodeController;
+  late TextEditingController _notesController;
+
+  late DateTime _issueDate;
+  late DateTime _expiryDate;
+  late String _barcodeType;
+  String? _imagePath;
+  String _rawOcrText = '';
+  bool _isSaving = false;
+
+  static const _barcodeTypes = <String, String>{
+    'code128': 'Code 128 (standard SGR)',
+    'ean13': 'EAN-13',
+    'ean8': 'EAN-8',
+    'itf': 'Interleaved 2 of 5 (ITF)',
+    'code39': 'Code 39',
+    'qr': 'QR Code',
+  };
+
+  bool get _isEditing => widget.existingVoucher != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingVoucher;
+    final parsed = widget.parsedReceipt;
+
+    if (existing != null) {
+      _storeController = TextEditingController(text: existing.storeName);
+      _amountController = TextEditingController(
+        text: existing.amount.toStringAsFixed(2),
+      );
+      _barcodeController = TextEditingController(text: existing.barcodeValue);
+      _notesController = TextEditingController(text: existing.notes ?? '');
+      _issueDate = existing.issueDate;
+      _expiryDate = existing.expiryDate;
+      _barcodeType = _barcodeTypes.containsKey(existing.barcodeType)
+          ? existing.barcodeType
+          : 'code128';
+      _imagePath = existing.imagePath;
+      _rawOcrText = existing.rawOcrText;
+    } else if (parsed != null) {
+      _storeController = TextEditingController(
+        text: parsed.storeName == 'Magazin necunoscut' ? '' : parsed.storeName,
+      );
+      _amountController = TextEditingController(
+        text: parsed.amount != null ? parsed.amount!.toStringAsFixed(2) : '',
+      );
+      _barcodeController = TextEditingController(text: parsed.barcodeValue);
+      _notesController = TextEditingController();
+      _issueDate = parsed.issueDate;
+      _expiryDate = parsed.expiryDate;
+      _barcodeType = _barcodeTypes.containsKey(parsed.barcodeType)
+          ? parsed.barcodeType
+          : 'code128';
+      _imagePath = widget.savedImagePath;
+      _rawOcrText = parsed.rawOcrText;
+    } else {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      _storeController = TextEditingController();
+      _amountController = TextEditingController(text: '0.50');
+      _barcodeController = TextEditingController();
+      _notesController = TextEditingController();
+      _issueDate = today;
+      _expiryDate = DateTime(today.year + 1, today.month, today.day);
+      _barcodeType = 'code128';
+      _imagePath = widget.savedImagePath;
+    }
+  }
+
+  @override
+  void dispose() {
+    _storeController.dispose();
+    _amountController.dispose();
+    _barcodeController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  void _stepAmount(double delta) {
+    final current =
+        double.tryParse(_amountController.text.replaceAll(',', '.')) ?? 0.0;
+    final next = (current + delta).clamp(0.50, 5000.0);
+    _amountController.text = next.toStringAsFixed(2);
+  }
+
+  Future<void> _pickDate({required bool isIssue}) async {
+    final initial = isIssue ? _issueDate : _expiryDate;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2040),
+      locale: const Locale('ro', 'RO'),
+    );
+    if (picked == null) return;
+    setState(() {
+      if (isIssue) {
+        _issueDate = picked;
+        if (_expiryDate.isBefore(_issueDate)) {
+          _expiryDate = DateTime(picked.year + 1, picked.month, picked.day);
+        }
+      } else {
+        _expiryDate = picked;
+      }
+    });
+  }
+
+  void _applyExpiryPresetMonths(int months) {
+    final totalMonths = (_issueDate.year * 12 + (_issueDate.month - 1)) + months;
+    final newYear = totalMonths ~/ 12;
+    final newMonth = (totalMonths % 12) + 1;
+    final maxDay = DateTime(newYear, newMonth + 1, 0).day;
+    final newDay = _issueDate.day > maxDay ? maxDay : _issueDate.day;
+    setState(() {
+      _expiryDate = DateTime(newYear, newMonth, newDay);
+    });
+  }
+
+  void _applyExpiryPresetDays(int days) {
+    setState(() {
+      _expiryDate = _issueDate.add(Duration(days: days));
+    });
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isSaving = true);
+    try {
+      final amount =
+          double.parse(_amountController.text.trim().replaceAll(',', '.'));
+      final provider = context.read<AppProvider>();
+
+      if (_isEditing) {
+        final updated = widget.existingVoucher!.copyWith(
+          storeName: _storeController.text.trim(),
+          amount: amount,
+          issueDate: _issueDate,
+          expiryDate: _expiryDate,
+          barcodeValue: _barcodeController.text.trim(),
+          barcodeType: _barcodeType,
+          notes: _notesController.text.trim().isEmpty
+              ? null
+              : _notesController.text.trim(),
+          clearNotes: _notesController.text.trim().isEmpty,
+        );
+        await provider.updateVoucher(updated);
+      } else {
+        final voucher = SgrVoucher(
+          id: _uuid.v4(),
+          storeName: _storeController.text.trim(),
+          amount: amount,
+          issueDate: _issueDate,
+          expiryDate: _expiryDate,
+          barcodeValue: _barcodeController.text.trim(),
+          barcodeType: _barcodeType,
+          imagePath: _imagePath,
+          notes: _notesController.text.trim().isEmpty
+              ? null
+              : _notesController.text.trim(),
+          rawOcrText: _rawOcrText,
+          createdAt: DateTime.now(),
+        );
+        await provider.addVoucher(voucher);
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dateFmt = DateFormat('dd.MM.yyyy');
+    final availableStores = context.watch<AppProvider>().allAvailableStores;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_isEditing ? 'Editează bon SGR' : 'Confirmă bon SGR'),
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (_imagePath != null && File(_imagePath!).existsSync()) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  height: 160,
+                  width: double.infinity,
+                  child: Image.file(
+                    File(_imagePath!),
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            Autocomplete<String>(
+              initialValue: TextEditingValue(text: _storeController.text),
+              optionsBuilder: (textEditingValue) {
+                final q = textEditingValue.text.trim().toLowerCase();
+                if (q.isEmpty) return availableStores;
+                return availableStores.where(
+                  (s) => s.toLowerCase().contains(q),
+                );
+              },
+              onSelected: (selection) {
+                _storeController.text = selection;
+              },
+              fieldViewBuilder: (ctx, controller, focusNode, onSubmit) {
+                controller.addListener(() {
+                  if (_storeController.text != controller.text) {
+                    _storeController.text = controller.text;
+                  }
+                });
+                return TextFormField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Magazin *',
+                    hintText: 'ex. Lidl, Kaufland, sau orice alt magazin',
+                    prefixIcon: Icon(Icons.storefront_rounded),
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) {
+                      return 'Introdu numele magazinului';
+                    }
+                    return null;
+                  },
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _amountController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Sumă (RON) *',
+                      hintText: 'ex. 3.50',
+                      prefixIcon: Icon(Icons.payments_rounded),
+                      suffixText: 'RON',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (val) {
+                      if (val == null || val.trim().isEmpty) {
+                        return 'Introdu suma';
+                      }
+                      final parsed =
+                          double.tryParse(val.trim().replaceAll(',', '.'));
+                      if (parsed == null || parsed <= 0) {
+                        return 'Sumă invalidă';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  children: [
+                    Row(
+                      children: [
+                        IconButton.filledTonal(
+                          tooltip: '-0,50 RON',
+                          onPressed: () => _stepAmount(-0.50),
+                          icon: const Icon(Icons.remove_rounded),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton.filledTonal(
+                          tooltip: '+0,50 RON',
+                          onPressed: () => _stepAmount(0.50),
+                          icon: const Icon(Icons.add_rounded),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '±0,50 RON',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _DateTile(
+                    label: 'Dată emitere',
+                    value: dateFmt.format(_issueDate),
+                    onTap: () => _pickDate(isIssue: true),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _DateTile(
+                    label: 'Dată expirare',
+                    value: dateFmt.format(_expiryDate),
+                    onTap: () => _pickDate(isIssue: false),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                ActionChip(
+                  label: const Text('+30 zile'),
+                  onPressed: () => _applyExpiryPresetDays(30),
+                ),
+                ActionChip(
+                  label: const Text('+6 luni'),
+                  onPressed: () => _applyExpiryPresetMonths(6),
+                ),
+                ActionChip(
+                  label: const Text('+12 luni (standard)'),
+                  onPressed: () => _applyExpiryPresetMonths(12),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _barcodeController,
+              decoration: const InputDecoration(
+                labelText: 'Cod de bare',
+                hintText: 'Valoare numerică sau alfanumerică',
+                prefixIcon: Icon(Icons.qr_code_rounded),
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _barcodeType,
+              decoration: const InputDecoration(
+                labelText: 'Format cod de bare',
+                prefixIcon: Icon(Icons.view_week_rounded),
+                border: OutlineInputBorder(),
+              ),
+              items: _barcodeTypes.entries
+                  .map(
+                    (e) => DropdownMenuItem(
+                      value: e.key,
+                      child: Text(e.value),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) setState(() => _barcodeType = val);
+              },
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _notesController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Notițe (opțional)',
+                hintText: 'ex. magazinul de lângă casă',
+                prefixIcon: Icon(Icons.notes_rounded),
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (_rawOcrText.trim().isNotEmpty) ...[
+              const SizedBox(height: 16),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Text OCR detectat (verificare)'),
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: SelectableText(
+                      _rawOcrText,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: _isSaving ? null : _save,
+              icon: _isSaving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.check_rounded),
+              label: Text(_isEditing ? 'Salvează modificările' : 'Salvează bonul'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DateTile extends StatelessWidget {
+  const _DateTile({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          suffixIcon: const Icon(Icons.calendar_today_rounded, size: 18),
+        ),
+        child: Text(
+          value,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: colors.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}

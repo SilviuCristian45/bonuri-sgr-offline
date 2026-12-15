@@ -1,0 +1,133 @@
+import 'dart:io';
+
+import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
+
+import 'sgr_receipt_parser.dart';
+
+class ScanResult {
+  const ScanResult({
+    required this.parsedReceipt,
+    required this.savedImagePath,
+  });
+
+  final ParsedSgrReceipt parsedReceipt;
+  final String savedImagePath;
+}
+
+class OcrScannerService {
+  OcrScannerService._();
+  static final OcrScannerService instance = OcrScannerService._();
+
+  final ImagePicker _picker = ImagePicker();
+  final Uuid _uuid = const Uuid();
+
+  /// Capturează sau importă o imagine, rulează local OCR + Barcode Scanning
+  /// și salvează o copie comprimată a imaginii în directorul aplicației.
+  Future<ScanResult?> scanFromSource(
+    ImageSource source, {
+    List<String> customStores = const [],
+  }) async {
+    final picked = await _picker.pickImage(
+      source: source,
+      imageQuality: 80,
+      maxWidth: 1600,
+      maxHeight: 2400,
+    );
+    if (picked == null) return null;
+
+    final savedPath = await saveCompressedBackupImage(picked.path);
+    final inputImage = InputImage.fromFilePath(savedPath);
+
+    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    final barcodeScanner = BarcodeScanner(formats: [BarcodeFormat.all]);
+
+    try {
+      final recognizedText = await textRecognizer.processImage(inputImage);
+      final barcodes = await barcodeScanner.processImage(inputImage);
+
+      String? barcodeValue;
+      String? barcodeType;
+
+      if (barcodes.isNotEmpty) {
+        // Prioritizează codurile de bare 1D numerice/alfanumerice lungi (tipice bonurilor SGR)
+        final sorted = [...barcodes]..sort((a, b) {
+            final lenA = (a.rawValue ?? '').length;
+            final lenB = (b.rawValue ?? '').length;
+            return lenB.compareTo(lenA);
+          });
+        final best = sorted.first;
+        barcodeValue = best.rawValue ?? best.displayValue;
+        barcodeType = _mapBarcodeFormat(best.format);
+      }
+
+      final parsed = SgrReceiptParser.parse(
+        ocrText: recognizedText.text,
+        scannedBarcodeValue: barcodeValue,
+        scannedBarcodeType: barcodeType,
+        customStores: customStores,
+      );
+
+      return ScanResult(
+        parsedReceipt: parsed,
+        savedImagePath: savedPath,
+      );
+    } finally {
+      await textRecognizer.close();
+      await barcodeScanner.close();
+    }
+  }
+
+  /// Returnează directorul dedicat pentru imaginile bonurilor.
+  Future<Directory> getImagesDirectory() async {
+    final appDir = await getApplicationDocumentsDirectory();
+    final imagesDir = Directory(p.join(appDir.path, 'voucher_images'));
+    if (!await imagesDir.exists()) {
+      await imagesDir.create(recursive: true);
+    }
+    return imagesDir;
+  }
+
+  /// Copiază imaginea în directorul local intern al aplicației ca backup permanent.
+  Future<String> saveCompressedBackupImage(String sourcePath) async {
+    final imagesDir = await getImagesDirectory();
+    final ext = p.extension(sourcePath).isNotEmpty ? p.extension(sourcePath) : '.jpg';
+    final fileName = 'sgr_${_uuid.v4()}$ext';
+    final targetPath = p.join(imagesDir.path, fileName);
+    await File(sourcePath).copy(targetPath);
+    return targetPath;
+  }
+
+  static String _mapBarcodeFormat(BarcodeFormat format) {
+    switch (format) {
+      case BarcodeFormat.code128:
+        return 'code128';
+      case BarcodeFormat.code39:
+        return 'code39';
+      case BarcodeFormat.code93:
+        return 'code93';
+      case BarcodeFormat.ean13:
+        return 'ean13';
+      case BarcodeFormat.ean8:
+        return 'ean8';
+      case BarcodeFormat.itf:
+        return 'itf';
+      case BarcodeFormat.upca:
+        return 'upca';
+      case BarcodeFormat.upce:
+        return 'upce';
+      case BarcodeFormat.qrCode:
+        return 'qr';
+      case BarcodeFormat.pdf417:
+        return 'pdf417';
+      case BarcodeFormat.dataMatrix:
+        return 'datamatrix';
+      default:
+        return 'code128';
+    }
+  }
+}

@@ -1,0 +1,56 @@
+import 'package:material_ui/material_ui.dart';
+
+@immutable
+class AppSettingsModel {
+  const AppSettingsModel({
+    this.lockTimeoutSeconds = 0,
+    this.notificationHour = 10,
+    this.notificationMinute = 0,
+    this.notify30Days = true,
+    this.notify7Days = true,
+    this.notify1Day = true,
+    this.themeMode = ThemeMode.system,
+    this.autoMaxBrightness = true,
+  });
+
+  /// După câte secunde în background se cere din nou autentificarea.
+  /// 0 = imediat la revenire.
+  final int lockTimeoutSeconds;
+  final int notificationHour;
+  final int notificationMinute;
+  final bool notify30Days;
+  final bool notify7Days;
+  final bool notify1Day;
+  final ThemeMode themeMode;
+  final bool autoMaxBrightness;
+
+  List<int> get enabledWarningDays {
+    final days = <int>[];
+    if (notify30Days) days.add(30);
+    if (notify7Days) days.add(7);
+    if (notify1Day) days.add(1);
+    return days;
+  }
+
+  AppSettingsModel copyWith({
+    int? lockTimeoutSeconds,
+    int? notificationHour,
+    int? notificationMinute,
+    bool? notify30Days,
+    bool? notify7Days,
+    bool? notify1Day,
+    ThemeMode? themeMode,
+    bool? autoMaxBrightness,
+  }) {
+    return AppSettingsModel(
+      lockTimeoutSeconds: lockTimeoutSeconds ?? this.lockTimeoutSeconds,
+      notificationHour: notificationHour ?? this.notificationHour,
+      notificationMinute: notificationMinute ?? this.notificationMinute,
+      notify30Days: notify30Days ?? this.notify30Days,
+      notify7Days: notify7Days ?? this.notify7Days,
+      notify1Day: notify1Day ?? this.notify1Day,
+      themeMode: themeMode ?? this.themeMode,
+      autoMaxBrightness: autoMaxBrightness ?? this.autoMaxBrightness,
+    );
+  }
+}

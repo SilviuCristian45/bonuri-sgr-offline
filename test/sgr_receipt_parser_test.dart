@@ -1,0 +1,129 @@
+import 'package:bonuri_sgr/services/sgr_receipt_parser.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('SgrReceiptParser', () {
+    test('detectează bon Lidl din indicii secundare Tomra + Valabilitate 12 luni', () {
+      const ocrText = '''
+TOMRA
+Sistemul de Garantie-Returnare
+10.03.2024 14:22
+PET 0.5L - 3 x 0,50 RON
+Total: 1,50 RON
+Valabilitate voucher 12 luni
+98765432101234567890
+''';
+
+      final parsed = SgrReceiptParser.parse(ocrText: ocrText);
+
+      expect(parsed.storeName, 'Lidl');
+      expect(parsed.isKnownStore, isTrue);
+      expect(parsed.amount, 1.50);
+      expect(parsed.issueDate, DateTime(2024, 3, 10));
+      expect(parsed.expiryDate, DateTime(2025, 3, 10));
+      expect(parsed.barcodeValue, '98765432101234567890');
+    });
+
+    test('detectează bon Carrefour cu dată DD-MMM-YYYY în engleză și sumă cu punct', () {
+      const ocrText = '''
+Aplicația Carrefour
+Act for Good - Voucher SGR
+Data: 13-JAN-2025
+Ambalaje SGR: 6 buc
+RON 3.00
+Valabil 6 luni de la emitere
+1234 5678 9012 3456 78
+''';
+
+      final parsed = SgrReceiptParser.parse(ocrText: ocrText);
+
+      expect(parsed.storeName, 'Carrefour');
+      expect(parsed.isKnownStore, isTrue);
+      expect(parsed.amount, 3.00);
+      expect(parsed.issueDate, DateTime(2025, 1, 13));
+      expect(parsed.expiryDate, DateTime(2025, 7, 13));
+      expect(parsed.barcodeValue, '123456789012345678');
+    });
+
+    test('detectează bon Penny (REWE) cu format Total: 9,00RON și dată în română', () {
+      const ocrText = '''
+REWE ROMANIA - PENNY MARKET
+RVM X Proline
+05-MAI-2025 09:15
+Total: 9,00RON
+Valabilitate: 1 an
+''';
+
+      final parsed = SgrReceiptParser.parse(
+        ocrText: ocrText,
+        scannedBarcodeValue: '594123456789012345',
+        scannedBarcodeType: 'code128',
+      );
+
+      expect(parsed.storeName, 'Penny');
+      expect(parsed.isKnownStore, isTrue);
+      expect(parsed.amount, 9.00);
+      expect(parsed.issueDate, DateTime(2025, 5, 5));
+      expect(parsed.expiryDate, DateTime(2026, 5, 5));
+      expect(parsed.barcodeValue, '594123456789012345');
+      expect(parsed.barcodeType, 'code128');
+    });
+
+    test('detectează bon Kaufland din slogan secundar și expirare 30 zile', () {
+      const ocrText = '''
+Să reciclezi e mai ușor decât crezi!
+Voucher garanție-returnare
+06.12.2023
+0,50 RON
+Valabil 30 zile
+990011223344556677
+''';
+
+      final parsed = SgrReceiptParser.parse(ocrText: ocrText);
+
+      expect(parsed.storeName, 'Kaufland');
+      expect(parsed.isKnownStore, isTrue);
+      expect(parsed.amount, 0.50);
+      expect(parsed.issueDate, DateTime(2023, 12, 6));
+      expect(parsed.expiryDate, DateTime(2024, 1, 5));
+      expect(parsed.barcodeValue, '990011223344556677');
+    });
+
+    test('suport universal pentru un magazin generic necunoscut și default 12 luni', () {
+      const ocrText = '''
+S.C. MARKET COLTUL STRAZII S.R.L.
+Voucher SGR RetuRO
+Data: 2025-02-10
+Valoare: 4,50 RON
+11223344556677889900
+''';
+
+      final parsed = SgrReceiptParser.parse(ocrText: ocrText);
+
+      expect(parsed.storeName, 'Market Coltul Strazii');
+      expect(parsed.isKnownStore, isFalse);
+      expect(parsed.amount, 4.50);
+      expect(parsed.issueDate, DateTime(2025, 2, 10));
+      expect(parsed.expiryDate, DateTime(2026, 2, 10));
+      expect(parsed.barcodeValue, '11223344556677889900');
+    });
+
+    test('recunoaște magazin personalizat salvat anterior de utilizator', () {
+      const ocrText = '''
+BĂCĂNIA VERDE CLUJ
+13-IAN-2025
+RON 2.50
+''';
+
+      final parsed = SgrReceiptParser.parse(
+        ocrText: ocrText,
+        customStores: const ['Băcănia Verde'],
+      );
+
+      expect(parsed.storeName, 'Băcănia Verde');
+      expect(parsed.isKnownStore, isTrue);
+      expect(parsed.amount, 2.50);
+      expect(parsed.issueDate, DateTime(2025, 1, 13));
+    });
+  });
+}
