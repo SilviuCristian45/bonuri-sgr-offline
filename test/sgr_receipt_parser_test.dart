@@ -122,8 +122,23 @@ RON 2.50
 
       expect(parsed.storeName, 'Băcănia Verde');
       expect(parsed.isKnownStore, isTrue);
+      expect(parsed.isLikelyReceipt, isTrue);
       expect(parsed.amount, 2.50);
       expect(parsed.issueDate, DateTime(2025, 1, 13));
+    });
+
+    test('respinge o poză aleatorie fără text și fără cod de bare', () {
+      final parsed = SgrReceiptParser.parse(ocrText: '');
+      expect(parsed.isLikelyReceipt, isFalse);
+    });
+
+    test('respinge o poză cu text irelevant (ex. meme sau captură de ecran)', () {
+      const randomText = '''
+Salut! Ne vedem diseară la cafea?
+La mulți ani și vacanță plăcută!
+''';
+      final parsed = SgrReceiptParser.parse(ocrText: randomText);
+      expect(parsed.isLikelyReceipt, isFalse);
     });
   });
 }

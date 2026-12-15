@@ -37,14 +37,48 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       );
-    } catch (e) {
+    } on NotAnSgrReceiptException {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Nu s-a putut procesa imaginea: $e')),
+      _showToast(
+        'Imaginea selectată nu pare să fie un bon SGR. Încearcă o poză clară a bonului sau adaugă-l manual.',
+        showManualAction: true,
+      );
+    } on ReceiptScanException catch (e) {
+      if (!mounted) return;
+      _showToast(e.userMessage, showManualAction: true);
+    } catch (_) {
+      if (!mounted) return;
+      _showToast(
+        'Nu am putut analiza imaginea selectată. Încearcă din nou cu o poză clară a bonului.',
+        showManualAction: true,
       );
     } finally {
       if (mounted) setState(() => _isScanning = false);
     }
+  }
+
+  void _showToast(String message, {bool showManualAction = false}) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+        action: showManualAction
+            ? SnackBarAction(
+                label: 'Manual',
+                onPressed: () {
+                  Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => const VoucherFormScreen(),
+                    ),
+                  );
+                },
+              )
+            : null,
+      ),
+    );
   }
 
   void _openAddOptionsSheet() {

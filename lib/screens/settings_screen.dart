@@ -62,10 +62,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           content: Text('Backup creat: ${file.uri.pathSegments.last}'),
         ),
       );
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Eroare la export backup: $e')),
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'Nu s-a putut crea arhiva de backup. Încearcă din nou.',
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _isBusyBackup = false);
@@ -120,10 +125,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       );
-    } catch (e) {
+    } on FormatException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Eroare la import backup: $e')),
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(e.message),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'Fișierul selectat nu este un backup valid Bonuri SGR.',
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _isBusyBackup = false);

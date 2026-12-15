@@ -19,6 +19,15 @@ class ScanResult {
   final String savedImagePath;
 }
 
+class NotAnSgrReceiptException implements Exception {
+  const NotAnSgrReceiptException();
+}
+
+class ReceiptScanException implements Exception {
+  const ReceiptScanException(this.userMessage);
+  final String userMessage;
+}
+
 class OcrScannerService {
   OcrScannerService._();
   static final OcrScannerService instance = OcrScannerService._();
@@ -72,14 +81,35 @@ class OcrScannerService {
         customStores: customStores,
       );
 
+      if (!parsed.isLikelyReceipt) {
+        await _deleteSilently(savedPath);
+        throw const NotAnSgrReceiptException();
+      }
+
       return ScanResult(
         parsedReceipt: parsed,
         savedImagePath: savedPath,
+      );
+    } on NotAnSgrReceiptException {
+      rethrow;
+    } catch (_) {
+      await _deleteSilently(savedPath);
+      throw const ReceiptScanException(
+        'Imaginea selectată nu a putut fi citită. Încearcă o altă poză clară a bonului SGR.',
       );
     } finally {
       await textRecognizer.close();
       await barcodeScanner.close();
     }
+  }
+
+  Future<void> _deleteSilently(String path) async {
+    try {
+      final f = File(path);
+      if (await f.exists()) {
+        await f.delete();
+      }
+    } catch (_) {}
   }
 
   /// Returnează directorul dedicat pentru imaginile bonurilor.

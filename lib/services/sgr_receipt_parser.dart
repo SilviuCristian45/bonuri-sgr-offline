@@ -11,6 +11,7 @@ class ParsedSgrReceipt {
     required this.barcodeValue,
     required this.barcodeType,
     required this.rawOcrText,
+    this.isLikelyReceipt = true,
   });
 
   final String storeName;
@@ -21,6 +22,7 @@ class ParsedSgrReceipt {
   final String barcodeValue;
   final String barcodeType;
   final String rawOcrText;
+  final bool isLikelyReceipt;
 }
 
 class SgrReceiptParser {
@@ -185,6 +187,14 @@ class SgrReceiptParser {
         ? scannedBarcodeType.trim()
         : _inferBarcodeType(barcodeValue);
 
+    final isLikely = _evaluateIsLikelyReceipt(
+      normalizedText: normalized,
+      isKnownStore: storeResult.$2,
+      amount: amount,
+      barcodeValue: barcodeValue,
+      hasExplicitDate: _extractFirstDate(normalized) != null,
+    );
+
     return ParsedSgrReceipt(
       storeName: storeResult.$1,
       isKnownStore: storeResult.$2,
@@ -194,7 +204,50 @@ class SgrReceiptParser {
       barcodeValue: barcodeValue,
       barcodeType: barcodeType,
       rawOcrText: ocrText,
+      isLikelyReceipt: isLikely,
     );
+  }
+
+  static final RegExp _receiptKeywordPattern = RegExp(
+    r'\b(sgr|returo|voucher|bon|tichet|cupon|garantie|returnare|tomra|rvm|proline|envipco|sielaff|recicl\w*|ambalaj\w*|valabil\w*|expir\w*|total|valoare|ron|lei)\b',
+    caseSensitive: false,
+  );
+
+  /// Determină dacă imaginea analizată pare să fie un bon/voucher SGR
+  /// (și nu o poză aleatorie din galerie fără legătură cu un bon).
+  static bool _evaluateIsLikelyReceipt({
+    required String normalizedText,
+    required bool isKnownStore,
+    required double? amount,
+    required String barcodeValue,
+    required bool hasExplicitDate,
+  }) {
+    final trimmed = normalizedText.trim();
+
+    // Dacă există cod de bare detectat (ML Kit sau 16-24 cifre OCR), acceptăm.
+    if (barcodeValue.isNotEmpty) return true;
+
+    // Fără cod de bare și fără text OCR => sigur nu e un bon.
+    if (trimmed.isEmpty) return false;
+
+    final keywordCount = _receiptKeywordPattern.allMatches(trimmed).length;
+
+    // Sumă detectată + cel puțin un indiciu de bon/magazin
+    if (amount != null && (isKnownStore || keywordCount >= 1 || hasExplicitDate)) {
+      return true;
+    }
+
+    // Magazin cunoscut + cel puțin un indiciu de bon sau o dată
+    if (isKnownStore && (keywordCount >= 1 || hasExplicitDate)) {
+      return true;
+    }
+
+    // Cel puțin 2 cuvinte-cheie specifice bonurilor SGR (chiar dacă suma nu a fost citită)
+    if (keywordCount >= 2) {
+      return true;
+    }
+
+    return false;
   }
 
   /// Returnează `(storeName, isKnownStore)`.
