@@ -60,6 +60,7 @@ class AppProvider extends ChangeNotifier {
   static const _kVouchersSinceBackup = 'vouchers_added_since_backup';
 
   List<SgrVoucher> _vouchers = [];
+  List<SgrVoucher> _deletedVouchers = [];
   List<String> _customStores = [];
   AppSettingsModel _settings = const AppSettingsModel();
   bool _isLoading = true;
@@ -71,6 +72,8 @@ class AppProvider extends ChangeNotifier {
   bool _backupReminderDismissed = false;
 
   List<SgrVoucher> get allVouchers => List.unmodifiable(_vouchers);
+  List<SgrVoucher> get deletedVouchers => List.unmodifiable(_deletedVouchers);
+  int get deletedCount => _deletedVouchers.length;
   List<String> get customStores => List.unmodifiable(_customStores);
   AppSettingsModel get settings => _settings;
   bool get isLoading => _isLoading;
@@ -267,6 +270,9 @@ class AppProvider extends ChangeNotifier {
     final store = _normalizeForSearch(v.storeName);
     if (store.contains(q)) return true;
 
+    final branch = _normalizeForSearch(v.branchLocation ?? '');
+    if (branch.contains(q)) return true;
+
     final notes = _normalizeForSearch(v.notes ?? '');
     if (notes.contains(q)) return true;
 
@@ -353,8 +359,111 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Returnează ultimele filiale/locații folosite, prioritizând magazinul curent.
+  List<String> recentBranchesForStore(String? storeName, {int limit = 8}) {
+    final normalizedStore = storeName?.trim().toLowerCase();
+    final sorted = [..._vouchers]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    final storeSpecific = <String>[];
+    final otherBranches = <String>[];
+    final seen = <String>{};
+
+    for (final v in sorted) {
+      final raw = v.branchLocation?.trim() ?? '';
+      if (raw.isEmpty) continue;
+      final key = raw.toLowerCase();
+      if (!seen.add(key)) continue;
+
+      if (normalizedStore != null &&
+          normalizedStore.isNotEmpty &&
+          v.storeName.trim().toLowerCase() == normalizedStore) {
+        storeSpecific.add(raw);
+      } else {
+        otherBranches.add(raw);
+      }
+    }
+
+    return [...storeSpecific, ...otherBranches].take(limit).toList();
+  }
+
+  /// Selectează combinația optimă de bonuri active cu suma totală <= [targetAmount],
+  /// maximizând suma acoperită și prioritizând bonurile care expiră cel mai curând.
+  static List<SgrVoucher> selectOptimalVouchersForTarget(
+    List<SgrVoucher> activeVouchers,
+    double targetAmount,
+  ) {
+    final targetBani = (targetAmount * 100).round();
+    if (targetBani <= 0 || activeVouchers.isEmpty) return [];
+
+    // Sortăm după expirare (cel mai urgent primul), apoi sumă descrescătoare.
+    final candidates = activeVouchers
+        .where((v) => v.isActive && (v.amount * 100).round() <= targetBani)
+        .toList()
+      ..sort((a, b) {
+        final cmp = a.expiryDate.compareTo(b.expiryDate);
+        if (cmp != 0) return cmp;
+        return b.amount.compareTo(a.amount);
+      });
+
+    if (candidates.isEmpty) return [];
+
+    final totalBani = candidates.fold<int>(
+      0,
+      (sum, v) => sum + (v.amount * 100).round(),
+    );
+    if (totalBani <= targetBani) {
+      return candidates;
+    }
+
+    // Programare dinamică (0/1 Knapsack) pe sume exacte în bani.
+    // Iterăm în ordinea expirării și păstrăm prima combinație care atinge o sumă,
+    // astfel bonurile care expiră mai devreme au prioritate la egalitate.
+    final dp = <int, List<int>>{0: <int>[]};
+    const maxStates = 6000;
+
+    for (var i = 0; i < candidates.length; i++) {
+      final val = (candidates[i].amount * 100).round();
+      if (val <= 0 || val > targetBani) continue;
+
+      final entries = dp.entries.toList();
+      for (final entry in entries) {
+        final nextSum = entry.key + val;
+        if (nextSum <= targetBani && !dp.containsKey(nextSum)) {
+          if (dp.length >= maxStates) break;
+          dp[nextSum] = [...entry.value, i];
+        }
+      }
+      if (dp.containsKey(targetBani)) {
+        // Sumă exactă atinsă cu cele mai urgente bonuri!
+        break;
+      }
+    }
+
+    var bestSum = 0;
+    for (final sum in dp.keys) {
+      if (sum > bestSum) bestSum = sum;
+    }
+    if (bestSum == 0) return [];
+
+    final indices = dp[bestSum]!;
+    final result = indices.map((idx) => candidates[idx]).toList()
+      ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
+    return result;
+  }
+
   Future<void> reloadData() async {
+    final cutoff = DateTime.now().subtract(
+      const Duration(days: SgrVoucher.trashRetentionDays),
+    );
+    final purged =
+        await DatabaseService.instance.purgeExpiredDeletedVouchers(cutoff);
+    for (final v in purged) {
+      await _deleteImageFileIfPresent(v.imagePath);
+    }
+
     _vouchers = await DatabaseService.instance.getAllVouchers();
+    _deletedVouchers = await DatabaseService.instance.getDeletedVouchers();
     _customStores = await DatabaseService.instance.getCustomStores();
     if (_selectedStore != null &&
         !presentStores.any(
@@ -516,22 +625,52 @@ class AppProvider extends ChangeNotifier {
     await updateVoucher(updated);
   }
 
+  /// Mută bonul în coșul de gunoi ("Șterse recent") pentru 7 zile.
   Future<void> deleteVoucher(SgrVoucher voucher) async {
     await NotificationService.instance.cancelForVoucher(voucher.id);
-    await DatabaseService.instance.deleteVoucher(voucher.id);
-    if (voucher.imagePath != null && voucher.imagePath!.isNotEmpty) {
-      final file = File(voucher.imagePath!);
-      if (await file.exists()) {
-        try {
-          await file.delete();
-        } catch (_) {}
-      }
+    await DatabaseService.instance.softDeleteVoucher(
+      voucher.id,
+      DateTime.now(),
+    );
+    await reloadData();
+  }
+
+  /// Restaurează un bon din coșul de gunoi ("Șterse recent").
+  Future<void> restoreVoucher(SgrVoucher voucher) async {
+    await DatabaseService.instance.restoreVoucher(voucher.id);
+    final restored = voucher.copyWith(clearDeletedAt: true);
+    if (restored.isActive) {
+      await NotificationService.instance.scheduleForVoucher(
+        restored,
+        _settings,
+      );
     }
     await reloadData();
   }
 
-  /// Șterge toate bonurile marcate ca folosite (opțional filtrate după un magazin),
-  /// împreună cu imaginile lor salvate local și notificările asociate.
+  /// Șterge definitiv un bon din coșul de gunoi împreună cu imaginea de pe disc.
+  Future<void> permanentlyDeleteVoucher(SgrVoucher voucher) async {
+    await NotificationService.instance.cancelForVoucher(voucher.id);
+    await DatabaseService.instance.deleteVoucher(voucher.id);
+    await _deleteImageFileIfPresent(voucher.imagePath);
+    await reloadData();
+  }
+
+  /// Golește complet coșul de gunoi ("Șterse recent").
+  Future<int> emptyTrash() async {
+    final targets = [..._deletedVouchers];
+    for (final voucher in targets) {
+      await NotificationService.instance.cancelForVoucher(voucher.id);
+      await DatabaseService.instance.deleteVoucher(voucher.id);
+      await _deleteImageFileIfPresent(voucher.imagePath);
+    }
+    if (targets.isNotEmpty) {
+      await reloadData();
+    }
+    return targets.length;
+  }
+
+  /// Mută în coșul de gunoi toate bonurile marcate ca folosite (opțional filtrate după un magazin).
   Future<int> deleteUsedVouchers({String? storeName}) async {
     final normalizedStore = storeName?.trim().toLowerCase();
     final targets = _vouchers.where((v) {
@@ -543,23 +682,26 @@ class AppProvider extends ChangeNotifier {
       return true;
     }).toList();
 
+    final now = DateTime.now();
     for (final voucher in targets) {
       await NotificationService.instance.cancelForVoucher(voucher.id);
-      await DatabaseService.instance.deleteVoucher(voucher.id);
-      if (voucher.imagePath != null && voucher.imagePath!.isNotEmpty) {
-        final file = File(voucher.imagePath!);
-        if (await file.exists()) {
-          try {
-            await file.delete();
-          } catch (_) {}
-        }
-      }
+      await DatabaseService.instance.softDeleteVoucher(voucher.id, now);
     }
 
     if (targets.isNotEmpty) {
       await reloadData();
     }
     return targets.length;
+  }
+
+  Future<void> _deleteImageFileIfPresent(String? imagePath) async {
+    if (imagePath == null || imagePath.isEmpty) return;
+    final file = File(imagePath);
+    if (await file.exists()) {
+      try {
+        await file.delete();
+      } catch (_) {}
+    }
   }
 
   Future<void> _ensureCustomStoreSaved(String storeName) async {

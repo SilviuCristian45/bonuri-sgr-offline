@@ -9,6 +9,7 @@ import '../models/sgr_voucher.dart';
 import '../providers/app_provider.dart';
 import '../services/home_widget_service.dart';
 import '../services/ocr_scanner_service.dart';
+import '../services/voucher_share_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/voucher_card.dart';
 import 'settings_screen.dart';
@@ -29,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isSearchOpen = false;
   final TextEditingController _searchController = TextEditingController();
   StreamSubscription<QuickLaunchAction>? _quickActionSub;
+  StreamSubscription<List<String>>? _sharedImagesSub;
 
   @override
   void initState() {
@@ -37,7 +39,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _quickActionSub = HomeWidgetService.instance.actions.listen(
       _handleQuickLaunchAction,
     );
+    _sharedImagesSub = HomeWidgetService.instance.sharedImages.listen(
+      _handleSharedImagePaths,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final pendingShared =
+          await HomeWidgetService.instance.consumePendingSharedImages();
+      if (pendingShared.isNotEmpty && mounted) {
+        await _handleSharedImagePaths(pendingShared);
+        return;
+      }
       final pending =
           await HomeWidgetService.instance.consumePendingLaunchAction();
       if (pending != null && mounted) {
@@ -49,6 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _quickActionSub?.cancel();
+    _sharedImagesSub?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -67,6 +79,131 @@ class _HomeScreenState extends State<HomeScreen> {
           MaterialPageRoute(builder: (_) => const VoucherFormScreen()),
         );
         break;
+    }
+  }
+
+  Future<void> _handleSharedImagePaths(List<String> paths) async {
+    if (!mounted || paths.isEmpty || _isScanning) return;
+    setState(() {
+      _isScanning = true;
+      _scanningLabel = paths.length == 1
+          ? 'Se analizează bonul primit...'
+          : 'Se analizează ${paths.length} imagini primite...';
+    });
+
+    BatchScanSummary? summary;
+    try {
+      final customStores = context.read<AppProvider>().customStores;
+      summary = await OcrScannerService.instance.scanFromFilePaths(
+        paths,
+        customStores: customStores,
+        onProgress: (current, total) {
+          if (!mounted || total <= 1) return;
+          setState(() {
+            _scanningLabel = 'Se analizează bonul $current din $total...';
+          });
+        },
+      );
+    } catch (_) {
+      if (mounted) {
+        _showToast('Nu am putut analiza imaginea primită.');
+      }
+    } finally {
+      // Curățăm fișierele temporare din cache/shared_incoming.
+      for (final path in paths) {
+        try {
+          final f = File(path);
+          if (await f.exists()) await f.delete();
+        } catch (_) {}
+      }
+      if (mounted) setState(() => _isScanning = false);
+    }
+
+    if (summary == null || !mounted) return;
+    if (summary.validResults.isEmpty) {
+      _showToast(
+        'Imaginea primită nu pare să fie un bon SGR.',
+        showManualAction: true,
+      );
+      return;
+    }
+
+    var savedCount = 0;
+    final total = summary.validResults.length;
+    for (var i = 0; i < total; i++) {
+      if (!mounted) break;
+      final item = summary.validResults[i];
+      final action = await Navigator.of(context).push<VoucherFormAction>(
+        MaterialPageRoute(
+          builder: (_) => VoucherFormScreen(
+            parsedReceipt: item.parsedReceipt,
+            savedImagePath: item.savedImagePath,
+            batchIndex: total > 1 ? i + 1 : null,
+            batchTotal: total > 1 ? total : null,
+          ),
+        ),
+      );
+      if (action != null) {
+        savedCount++;
+      } else {
+        for (var j = i + 1; j < total; j++) {
+          final leftover = File(summary.validResults[j].savedImagePath);
+          if (await leftover.exists()) {
+            try {
+              await leftover.delete();
+            } catch (_) {}
+          }
+        }
+        break;
+      }
+    }
+
+    if (!mounted || savedCount == 0) return;
+    _showToast(
+      savedCount == 1
+          ? 'Bon primit prin Share salvat cu succes.'
+          : '$savedCount bonuri primite prin Share au fost salvate.',
+    );
+  }
+
+  void _openTargetAmountSheet({String? initialStore}) {
+    final provider = context.read<AppProvider>();
+    final activeStores = provider.presentStores
+        .where((s) => provider.activeCountForStore(s) > 0)
+        .toList();
+    if (activeStores.isEmpty) {
+      _showToast('Nu ai bonuri active disponibile.');
+      return;
+    }
+
+    final defaultStore =
+        (initialStore != null && activeStores.contains(initialStore))
+            ? initialStore
+            : activeStores.first;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _TargetAmountCheckoutSheet(
+        activeStores: activeStores,
+        initialStore: defaultStore,
+      ),
+    );
+  }
+
+  Future<void> _shareStoreVouchers(String storeName) async {
+    final active = context.read<AppProvider>().activeVouchersForStore(storeName);
+    if (active.isEmpty) {
+      _showToast('Nu ai bonuri active pentru $storeName.');
+      return;
+    }
+    try {
+      await VoucherShareService.instance.shareVouchers(active);
+    } catch (_) {
+      if (mounted) {
+        _showToast('Nu s-au putut genera imaginile pentru partajare.');
+      }
     }
   }
 
@@ -339,10 +476,12 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(
-          voucher.isUsed ? 'Șterge bonul folosit?' : 'Șterge bonul?',
+          voucher.isUsed
+              ? 'Mută bonul folosit în coș?'
+              : 'Mută bonul în coșul de gunoi?',
         ),
         content: Text(
-          'Bonul de ${_formatRon(voucher.amount)} de la ${voucher.storeName} și imaginea asociată vor fi șterse definitiv.',
+          'Bonul de ${_formatRon(voucher.amount)} de la ${voucher.storeName} va fi mutat în „Șterse recent” și poate fi recuperat timp de ${SgrVoucher.trashRetentionDays} zile.',
         ),
         actions: [
           TextButton(
@@ -355,7 +494,7 @@ class _HomeScreenState extends State<HomeScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Șterge'),
+            child: const Text('Mută în coș'),
           ),
         ],
       ),
@@ -366,9 +505,16 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _confirmDeleteSingleUsedVoucher(SgrVoucher voucher) async {
     final ok = await _confirmDeleteVoucherDialog(voucher);
     if (!ok || !mounted) return;
-    await context.read<AppProvider>().deleteVoucher(voucher);
+    final provider = context.read<AppProvider>();
+    await provider.deleteVoucher(voucher);
     if (!mounted) return;
-    _showToast('Bonul folosit a fost șters.');
+    _showToast(
+      'Bonul a fost mutat în „Șterse recent” (7 zile).',
+      customAction: SnackBarAction(
+        label: 'Anulează',
+        onPressed: () => provider.restoreVoucher(voucher),
+      ),
+    );
   }
 
   Future<void> _markUsedViaSwipe(SgrVoucher voucher) async {
@@ -400,10 +546,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Șterge bonurile folosite?'),
+        title: const Text('Mută bonurile folosite în coș?'),
         content: Text(
-          'Vor fi șterse definitiv $count ${count == 1 ? 'bon folosit' : 'bonuri folosite'} '
-          '$scopeText (în valoare totală de ${_formatRon(total)}), împreună cu imaginile asociate.',
+          '$count ${count == 1 ? 'bon folosit' : 'bonuri folosite'} '
+          '$scopeText (în valoare totală de ${_formatRon(total)}) vor fi mutate în „Șterse recent” și pot fi recuperate timp de ${SgrVoucher.trashRetentionDays} zile.',
         ),
         actions: [
           TextButton(
@@ -416,7 +562,7 @@ class _HomeScreenState extends State<HomeScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Șterge toate'),
+            child: const Text('Mută în coș'),
           ),
         ],
       ),
@@ -496,8 +642,17 @@ class _HomeScreenState extends State<HomeScreen> {
         if (direction == DismissDirection.endToStart && !isActive) {
           final ok = await _confirmDeleteVoucherDialog(voucher);
           if (ok && mounted) {
-            await context.read<AppProvider>().deleteVoucher(voucher);
-            if (mounted) _showToast('Bonul a fost șters.');
+            final provider = context.read<AppProvider>();
+            await provider.deleteVoucher(voucher);
+            if (mounted) {
+              _showToast(
+                'Bonul a fost mutat în „Șterse recent” (7 zile).',
+                customAction: SnackBarAction(
+                  label: 'Anulează',
+                  onPressed: () => provider.restoreVoucher(voucher),
+                ),
+              );
+            }
           }
           return false;
         }
@@ -757,7 +912,23 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ),
                                     ),
                                     const Spacer(),
-                                    if (provider.activeCount > 0)
+                                    if (provider.activeCount > 0) ...[
+                                      IconButton(
+                                        tooltip: 'Alege bonuri pentru o sumă',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () =>
+                                            _openTargetAmountSheet(
+                                          initialStore:
+                                              selectedStoreActiveCount > 0
+                                                  ? selectedStore
+                                                  : null,
+                                        ),
+                                        icon: Icon(
+                                          Icons.calculate_outlined,
+                                          size: 19,
+                                          color: p.accent,
+                                        ),
+                                      ),
                                       TextButton.icon(
                                         style: TextButton.styleFrom(
                                           visualDensity: VisualDensity.compact,
@@ -777,6 +948,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         ),
                                         label: const Text('La casă'),
                                       ),
+                                    ],
                                   ],
                                 ),
                                 const SizedBox(height: 4),
@@ -1059,23 +1231,52 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
 
-                    // Bară rapidă „La casă” când este selectat un magazin cu bonuri active
+                    // Bară rapidă „La casă” + Calculator sumă + Trimite când este selectat un magazin cu bonuri active
                     if (selectedStore != null &&
                         provider.statusFilter == VoucherStatusFilter.active &&
                         selectedStoreActiveCount > 0)
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-                          child: OutlinedButton.icon(
-                            onPressed: () =>
-                                _openQuickCheckout(storeName: selectedStore),
-                            icon: const Icon(
-                              Icons.point_of_sale_rounded,
-                              size: 18,
-                            ),
-                            label: Text(
-                              'Mod Casă de Marcat $selectedStore ($selectedStoreActiveCount · ${_formatRon(provider.activeAmountForStore(selectedStore))})',
-                            ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _openQuickCheckout(
+                                    storeName: selectedStore,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.point_of_sale_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    'La casă · $selectedStore ($selectedStoreActiveCount)',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.outlined(
+                                tooltip: 'Alege pentru o sumă',
+                                onPressed: () => _openTargetAmountSheet(
+                                  initialStore: selectedStore,
+                                ),
+                                icon: const Icon(
+                                  Icons.calculate_outlined,
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              IconButton.outlined(
+                                tooltip: 'Trimite bonurile $selectedStore',
+                                onPressed: () =>
+                                    _shareStoreVouchers(selectedStore),
+                                icon: const Icon(
+                                  Icons.share_outlined,
+                                  size: 19,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -1375,6 +1576,310 @@ class _SheetOption extends StatelessWidget {
               ),
               Icon(Icons.chevron_right_rounded,
                   color: p.textSecondary, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TargetAmountCheckoutSheet extends StatefulWidget {
+  const _TargetAmountCheckoutSheet({
+    required this.activeStores,
+    required this.initialStore,
+  });
+
+  final List<String> activeStores;
+  final String initialStore;
+
+  @override
+  State<_TargetAmountCheckoutSheet> createState() =>
+      _TargetAmountCheckoutSheetState();
+}
+
+class _TargetAmountCheckoutSheetState
+    extends State<_TargetAmountCheckoutSheet> {
+  late String _selectedStore;
+  final TextEditingController _targetController = TextEditingController();
+  bool _isSharing = false;
+
+  static const _quickTargets = <double>[10, 20, 30, 50];
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedStore = widget.initialStore;
+  }
+
+  @override
+  void dispose() {
+    _targetController.dispose();
+    super.dispose();
+  }
+
+  String _formatRon(double amount) =>
+      '${amount.toStringAsFixed(2).replaceAll('.', ',')} RON';
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<AppProvider>();
+    final p = context.palette;
+    final storeVouchers = provider.activeVouchersForStore(_selectedStore);
+    final storeTotal = storeVouchers.fold<double>(0.0, (s, v) => s + v.amount);
+    final parsedTarget =
+        double.tryParse(_targetController.text.trim().replaceAll(',', '.')) ??
+            0.0;
+
+    final selected = parsedTarget > 0
+        ? AppProvider.selectOptimalVouchersForTarget(
+            storeVouchers,
+            parsedTarget,
+          )
+        : const <SgrVoucher>[];
+    final selectedSum = selected.fold<double>(0.0, (s, v) => s + v.amount);
+    final remainingToPay =
+        (parsedTarget - selectedSum).clamp(0.0, double.infinity);
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          20 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Calculator bonuri la casă',
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Introdu cât ai de plătit și alegem automat combinația optimă (prioritizând bonurile care expiră primele).',
+                style: TextStyle(
+                  color: p.textSecondary,
+                  fontSize: 12.5,
+                  height: 1.35,
+                ),
+              ),
+              if (widget.activeStores.length > 1) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 40,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: widget.activeStores.map((store) {
+                      final amt = provider.activeAmountForStore(store);
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text('$store · ${_formatRon(amt)}'),
+                          selected: _selectedStore == store,
+                          onSelected: (_) =>
+                              setState(() => _selectedStore = store),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _targetController,
+                autofocus: true,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppTheme.tabularFigures,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Total de plată (RON)',
+                  hintText: 'ex. 16,80',
+                  helperText:
+                      'Disponibil la $_selectedStore: ${_formatRon(storeTotal)} (${storeVouchers.length} ${storeVouchers.length == 1 ? 'bon' : 'bonuri'})',
+                  prefixIcon: const Icon(Icons.calculate_outlined),
+                  suffixText: 'RON',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: _quickTargets
+                    .map(
+                      (val) => ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text('${val.toInt()} RON'),
+                        onPressed: () {
+                          setState(() {
+                            _targetController.text = val.toStringAsFixed(0);
+                          });
+                        },
+                      ),
+                    )
+                    .toList(),
+              ),
+              if (parsedTarget > 0) ...[
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: selected.isNotEmpty
+                        ? p.accentSoft
+                        : p.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: selected.isNotEmpty
+                          ? p.accent.withValues(alpha: 0.4)
+                          : p.border,
+                    ),
+                  ),
+                  child: selected.isEmpty
+                      ? Text(
+                          'Niciun bon activ nu încape sub ${_formatRon(parsedTarget)}. Cel mai mic bon disponibil depășește suma introdusă.',
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 13,
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.check_circle_outline_rounded,
+                                  size: 18,
+                                  color: p.accent,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Acoperi ${_formatRon(selectedSum)} cu ${selected.length} ${selected.length == 1 ? 'bon' : 'bonuri'}',
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      fontFeatures: AppTheme.tabularFigures,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              remainingToPay > 0.001
+                                  ? 'Mai rămân de plată: ${_formatRon(remainingToPay)}'
+                                  : 'Acoperire 100% din bonuri!',
+                              style: TextStyle(
+                                color: p.textSecondary,
+                                fontSize: 12.5,
+                                fontFeatures: AppTheme.tabularFigures,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: selected
+                                  .map(
+                                    (v) => Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: p.surface,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: p.border),
+                                      ),
+                                      child: Text(
+                                        _formatRon(v.amount),
+                                        style: TextStyle(
+                                          color: p.textPrimary,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          fontFeatures: AppTheme.tabularFigures,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ],
+                        ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: selected.isEmpty
+                          ? null
+                          : () {
+                              final ids = selected.map((v) => v.id).toList();
+                              final banner =
+                                  'Selecție pentru ${_formatRon(parsedTarget)} · ${_formatRon(selectedSum)} (${selected.length} ${selected.length == 1 ? 'bon' : 'bonuri'})';
+                              Navigator.of(context).pop();
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => VoucherDetailScreen(
+                                    voucherId: ids.first,
+                                    customSessionVoucherIds: ids,
+                                    sessionBannerLabel: banner,
+                                  ),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.point_of_sale_rounded, size: 18),
+                      label: Text(
+                        selected.isEmpty
+                            ? 'Deschide la casă'
+                            : 'La casă (${selected.length} · ${_formatRon(selectedSum)})',
+                      ),
+                    ),
+                  ),
+                  if (selected.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      tooltip: 'Trimite selecția (imagine)',
+                      onPressed: _isSharing
+                          ? null
+                          : () async {
+                              setState(() => _isSharing = true);
+                              try {
+                                await VoucherShareService.instance
+                                    .shareVouchers(selected);
+                              } finally {
+                                if (mounted) {
+                                  setState(() => _isSharing = false);
+                                }
+                              }
+                            },
+                      icon: _isSharing
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.share_outlined, size: 19),
+                    ),
+                  ],
+                ],
+              ),
             ],
           ),
         ),

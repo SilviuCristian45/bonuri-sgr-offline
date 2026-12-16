@@ -8,7 +8,7 @@ class DatabaseService {
   static final DatabaseService instance = DatabaseService._();
 
   static const _dbName = 'bonuri_sgr.db';
-  static const _dbVersion = 1;
+  static const _dbVersion = 2;
   static const _vouchersTable = 'vouchers';
   static const _customStoresTable = 'custom_stores';
 
@@ -22,6 +22,7 @@ class DatabaseService {
       fullPath,
       version: _dbVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
     return _database!;
   }
@@ -31,6 +32,7 @@ class DatabaseService {
       CREATE TABLE $_vouchersTable (
         id TEXT PRIMARY KEY,
         storeName TEXT NOT NULL,
+        branchLocation TEXT,
         amount REAL NOT NULL,
         issueDate TEXT NOT NULL,
         expiryDate TEXT NOT NULL,
@@ -40,6 +42,7 @@ class DatabaseService {
         notes TEXT,
         isUsed INTEGER NOT NULL DEFAULT 0,
         usedAt TEXT,
+        deletedAt TEXT,
         rawOcrText TEXT NOT NULL DEFAULT '',
         createdAt TEXT NOT NULL
       )
@@ -60,13 +63,78 @@ class DatabaseService {
     );
   }
 
-  Future<List<SgrVoucher>> getAllVouchers() async {
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await db.execute(
+        'ALTER TABLE $_vouchersTable ADD COLUMN branchLocation TEXT',
+      );
+      await db.execute(
+        'ALTER TABLE $_vouchersTable ADD COLUMN deletedAt TEXT',
+      );
+    }
+  }
+
+  Future<List<SgrVoucher>> getAllVouchers({bool includeDeleted = false}) async {
     final db = await database;
     final rows = await db.query(
       _vouchersTable,
+      where: includeDeleted ? null : 'deletedAt IS NULL',
       orderBy: 'expiryDate ASC, createdAt DESC',
     );
     return rows.map(SgrVoucher.fromMap).toList();
+  }
+
+  Future<List<SgrVoucher>> getDeletedVouchers() async {
+    final db = await database;
+    final rows = await db.query(
+      _vouchersTable,
+      where: 'deletedAt IS NOT NULL',
+      orderBy: 'deletedAt DESC',
+    );
+    return rows.map(SgrVoucher.fromMap).toList();
+  }
+
+  Future<void> softDeleteVoucher(String id, DateTime deletedAt) async {
+    final db = await database;
+    await db.update(
+      _vouchersTable,
+      {'deletedAt': deletedAt.toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> restoreVoucher(String id) async {
+    final db = await database;
+    await db.update(
+      _vouchersTable,
+      {'deletedAt': null},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// Șterge definitiv bonurile aflate în coșul de gunoi mai vechi de [cutoff]
+  /// și returnează lista lor pentru curățarea imaginilor de pe disc.
+  Future<List<SgrVoucher>> purgeExpiredDeletedVouchers(DateTime cutoff) async {
+    final db = await database;
+    final rows = await db.query(
+      _vouchersTable,
+      where: 'deletedAt IS NOT NULL',
+    );
+    final expired = rows
+        .map(SgrVoucher.fromMap)
+        .where((v) => v.deletedAt != null && v.deletedAt!.isBefore(cutoff))
+        .toList();
+
+    for (final v in expired) {
+      await db.delete(
+        _vouchersTable,
+        where: 'id = ?',
+        whereArgs: [v.id],
+      );
+    }
+    return expired;
   }
 
   Future<SgrVoucher?> getVoucherById(String id) async {
@@ -91,8 +159,8 @@ class DatabaseService {
 
     final db = await database;
     final where = excludeId != null
-        ? 'LOWER(TRIM(barcodeValue)) = ? AND id != ?'
-        : 'LOWER(TRIM(barcodeValue)) = ?';
+        ? 'LOWER(TRIM(barcodeValue)) = ? AND id != ? AND deletedAt IS NULL'
+        : 'LOWER(TRIM(barcodeValue)) = ? AND deletedAt IS NULL';
     final whereArgs = excludeId != null ? [normalized, excludeId] : [normalized];
 
     final rows = await db.query(

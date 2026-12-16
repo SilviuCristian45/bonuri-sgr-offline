@@ -135,6 +135,49 @@ class OcrScannerService {
     );
   }
 
+  /// Procesează o listă de căi locale de imagini (ex. primite prin Android Share Sheet).
+  Future<BatchScanSummary> scanFromFilePaths(
+    List<String> filePaths, {
+    List<String> customStores = const [],
+    void Function(int current, int total)? onProgress,
+  }) async {
+    final validResults = <ScanResult>[];
+    var skippedNonReceipt = 0;
+    var failedCount = 0;
+
+    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    final barcodeScanner = BarcodeScanner(formats: [BarcodeFormat.all]);
+
+    try {
+      for (var i = 0; i < filePaths.length; i++) {
+        onProgress?.call(i + 1, filePaths.length);
+        try {
+          final res = await _processPickedPath(
+            filePaths[i],
+            textRecognizer: textRecognizer,
+            barcodeScanner: barcodeScanner,
+            customStores: customStores,
+          );
+          validResults.add(res);
+        } on NotAnSgrReceiptException {
+          skippedNonReceipt++;
+        } catch (e, st) {
+          debugPrint('Shared image ${i + 1} failed: $e\n$st');
+          failedCount++;
+        }
+      }
+    } finally {
+      await textRecognizer.close();
+      await barcodeScanner.close();
+    }
+
+    return BatchScanSummary(
+      validResults: validResults,
+      skippedNonReceiptCount: skippedNonReceipt,
+      failedCount: failedCount,
+    );
+  }
+
   Future<ScanResult> _processPickedPath(
     String sourcePath, {
     required TextRecognizer textRecognizer,

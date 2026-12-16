@@ -76,6 +76,32 @@ class VoucherCard extends StatelessWidget {
                           letterSpacing: -0.2,
                         ),
                       ),
+                      if (voucher.branchLocation != null &&
+                          voucher.branchLocation!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.place_outlined,
+                              size: 12.5,
+                              color: p.textSecondary,
+                            ),
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: Text(
+                                voucher.branchLocation!.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: p.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 5),
                       Row(
                         children: [

@@ -13,6 +13,7 @@ class SgrVoucher {
   const SgrVoucher({
     required this.id,
     required this.storeName,
+    this.branchLocation,
     required this.amount,
     required this.issueDate,
     required this.expiryDate,
@@ -22,12 +23,14 @@ class SgrVoucher {
     this.notes,
     this.isUsed = false,
     this.usedAt,
+    this.deletedAt,
     this.rawOcrText = '',
     required this.createdAt,
   });
 
   final String id;
   final String storeName;
+  final String? branchLocation;
   final double amount;
   final DateTime issueDate;
   final DateTime expiryDate;
@@ -37,8 +40,19 @@ class SgrVoucher {
   final String? notes;
   final bool isUsed;
   final DateTime? usedAt;
+  final DateTime? deletedAt;
   final String rawOcrText;
   final DateTime createdAt;
+
+  static const int trashRetentionDays = 7;
+
+  bool get isDeleted => deletedAt != null;
+
+  int get daysLeftInTrash {
+    if (deletedAt == null) return trashRetentionDays;
+    final elapsed = DateTime.now().difference(deletedAt!).inDays;
+    return (trashRetentionDays - elapsed).clamp(0, trashRetentionDays);
+  }
 
   DateTime get _expiryEndOfDay => DateTime(
         expiryDate.year,
@@ -49,9 +63,10 @@ class SgrVoucher {
         59,
       );
 
-  bool get isExpired => !isUsed && DateTime.now().isAfter(_expiryEndOfDay);
+  bool get isExpired =>
+      !isDeleted && !isUsed && DateTime.now().isAfter(_expiryEndOfDay);
 
-  bool get isActive => !isUsed && !isExpired;
+  bool get isActive => !isDeleted && !isUsed && !isExpired;
 
   int get daysUntilExpiry {
     final now = DateTime.now();
@@ -99,6 +114,8 @@ class SgrVoucher {
   SgrVoucher copyWith({
     String? id,
     String? storeName,
+    String? branchLocation,
+    bool clearBranchLocation = false,
     double? amount,
     DateTime? issueDate,
     DateTime? expiryDate,
@@ -111,12 +128,17 @@ class SgrVoucher {
     bool? isUsed,
     DateTime? usedAt,
     bool clearUsedAt = false,
+    DateTime? deletedAt,
+    bool clearDeletedAt = false,
     String? rawOcrText,
     DateTime? createdAt,
   }) {
     return SgrVoucher(
       id: id ?? this.id,
       storeName: storeName ?? this.storeName,
+      branchLocation: clearBranchLocation
+          ? null
+          : (branchLocation ?? this.branchLocation),
       amount: amount ?? this.amount,
       issueDate: issueDate ?? this.issueDate,
       expiryDate: expiryDate ?? this.expiryDate,
@@ -126,6 +148,7 @@ class SgrVoucher {
       notes: clearNotes ? null : (notes ?? this.notes),
       isUsed: isUsed ?? this.isUsed,
       usedAt: clearUsedAt ? null : (usedAt ?? this.usedAt),
+      deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
       rawOcrText: rawOcrText ?? this.rawOcrText,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -135,6 +158,7 @@ class SgrVoucher {
     return {
       'id': id,
       'storeName': storeName,
+      'branchLocation': branchLocation,
       'amount': amount,
       'issueDate': issueDate.toIso8601String(),
       'expiryDate': expiryDate.toIso8601String(),
@@ -144,6 +168,7 @@ class SgrVoucher {
       'notes': notes,
       'isUsed': isUsed ? 1 : 0,
       'usedAt': usedAt?.toIso8601String(),
+      'deletedAt': deletedAt?.toIso8601String(),
       'rawOcrText': rawOcrText,
       'createdAt': createdAt.toIso8601String(),
     };
@@ -153,6 +178,7 @@ class SgrVoucher {
     return SgrVoucher(
       id: map['id'] as String,
       storeName: map['storeName'] as String,
+      branchLocation: map['branchLocation'] as String?,
       amount: (map['amount'] as num).toDouble(),
       issueDate: DateTime.parse(map['issueDate'] as String),
       expiryDate: DateTime.parse(map['expiryDate'] as String),
@@ -164,6 +190,9 @@ class SgrVoucher {
       usedAt: map['usedAt'] != null
           ? DateTime.tryParse(map['usedAt'] as String)
           : null,
+      deletedAt: map['deletedAt'] != null
+          ? DateTime.tryParse(map['deletedAt'] as String)
+          : null,
       rawOcrText: (map['rawOcrText'] as String?) ?? '',
       createdAt: DateTime.parse(map['createdAt'] as String),
     );
@@ -173,6 +202,7 @@ class SgrVoucher {
     return {
       'id': id,
       'storeName': storeName,
+      'branchLocation': branchLocation,
       'amount': amount,
       'issueDate': issueDate.toIso8601String(),
       'expiryDate': expiryDate.toIso8601String(),
@@ -194,6 +224,7 @@ class SgrVoucher {
     return SgrVoucher(
       id: json['id'] as String,
       storeName: json['storeName'] as String,
+      branchLocation: json['branchLocation'] as String?,
       amount: (json['amount'] as num).toDouble(),
       issueDate: DateTime.parse(json['issueDate'] as String),
       expiryDate: DateTime.parse(json['expiryDate'] as String),

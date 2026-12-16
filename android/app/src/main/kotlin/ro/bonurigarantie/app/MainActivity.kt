@@ -3,10 +3,15 @@ package ro.bonurigarantie.app
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 
 class MainActivity : FlutterFragmentActivity() {
     private val securityChannel = "ro.sgr.bonuri/device_security"
@@ -14,21 +19,36 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var uxBridgeChannel: MethodChannel? = null
     private var pendingLaunchAction: String? = null
+    private var pendingSharedImages: MutableList<String> = mutableListOf()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingLaunchAction = extractLaunchAction(intent)
+        val shared = extractSharedImagePaths(intent)
+        if (shared.isNotEmpty()) {
+            pendingSharedImages.addAll(shared)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+
         val action = extractLaunchAction(intent)
         if (action != null) {
             if (uxBridgeChannel != null) {
                 uxBridgeChannel?.invokeMethod("onLaunchAction", action)
             } else {
                 pendingLaunchAction = action
+            }
+        }
+
+        val shared = extractSharedImagePaths(intent)
+        if (shared.isNotEmpty()) {
+            if (uxBridgeChannel != null) {
+                uxBridgeChannel?.invokeMethod("onSharedImages", shared)
+            } else {
+                pendingSharedImages.addAll(shared)
             }
         }
     }
@@ -57,6 +77,11 @@ class MainActivity : FlutterFragmentActivity() {
                         val action = pendingLaunchAction
                         pendingLaunchAction = null
                         result.success(action)
+                    }
+                    "consumeSharedImages" -> {
+                        val paths = pendingSharedImages.toList()
+                        pendingSharedImages.clear()
+                        result.success(paths)
                     }
                     "updateHomeWidget" -> {
                         val args = call.arguments as? Map<*, *>
@@ -92,5 +117,62 @@ class MainActivity : FlutterFragmentActivity() {
             BonuriWidgetProvider.ACTION_MANUAL -> "add_manual"
             else -> null
         }
+    }
+
+    private fun extractSharedImagePaths(intent: Intent?): List<String> {
+        if (intent == null) return emptyList()
+        val type = intent.type ?: return emptyList()
+        if (!type.startsWith("image/")) return emptyList()
+
+        val uris = mutableListOf<Uri>()
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (uri != null) uris.add(uri)
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                }
+                if (list != null) uris.addAll(list)
+            }
+            else -> return emptyList()
+        }
+
+        if (uris.isEmpty()) return emptyList()
+
+        val outDir = File(cacheDir, "shared_incoming").apply {
+            if (!exists()) mkdirs()
+        }
+        val copiedPaths = mutableListOf<String>()
+        for (uri in uris) {
+            try {
+                val ext = when (contentResolver.getType(uri)?.lowercase()) {
+                    "image/png" -> ".png"
+                    "image/webp" -> ".webp"
+                    else -> ".jpg"
+                }
+                val outFile = File(outDir, "shared_${UUID.randomUUID()}$ext")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                if (outFile.exists() && outFile.length() > 0L) {
+                    copiedPaths.add(outFile.absolutePath)
+                }
+            } catch (_: Exception) {
+                // Ignorăm URI-urile inaccesibile fără a opri procesarea celorlalte.
+            }
+        }
+        return copiedPaths
     }
 }

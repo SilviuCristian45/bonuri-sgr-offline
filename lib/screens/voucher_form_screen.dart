@@ -40,7 +40,9 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   final _uuid = const Uuid();
 
   late TextEditingController _storeController;
+  late TextEditingController _branchController;
   late TextEditingController _amountController;
+  late TextEditingController _packagesController;
   late TextEditingController _barcodeController;
   late TextEditingController _notesController;
 
@@ -51,6 +53,9 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   String _rawOcrText = '';
   bool _isSaving = false;
   bool _didSave = false;
+  bool _usePackageCountInput = false;
+
+  static const _quickAmountPresets = <double>[2.50, 5.00, 10.00, 15.00];
 
   static const _barcodeTypes = <String, String>{
     'code128': 'Code 128 (standard)',
@@ -71,8 +76,13 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
 
     if (existing != null) {
       _storeController = TextEditingController(text: existing.storeName);
+      _branchController =
+          TextEditingController(text: existing.branchLocation ?? '');
       _amountController = TextEditingController(
         text: existing.amount.toStringAsFixed(2),
+      );
+      _packagesController = TextEditingController(
+        text: '${(existing.amount / 0.50).round()}',
       );
       _barcodeController = TextEditingController(text: existing.barcodeValue);
       _notesController = TextEditingController(text: existing.notes ?? '');
@@ -87,8 +97,12 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
       _storeController = TextEditingController(
         text: parsed.storeName == 'Magazin necunoscut' ? '' : parsed.storeName,
       );
+      _branchController = TextEditingController();
       _amountController = TextEditingController(
         text: parsed.amount != null ? parsed.amount!.toStringAsFixed(2) : '',
+      );
+      _packagesController = TextEditingController(
+        text: parsed.amount != null ? '${(parsed.amount! / 0.50).round()}' : '',
       );
       _barcodeController = TextEditingController(text: parsed.barcodeValue);
       _notesController = TextEditingController();
@@ -103,7 +117,9 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       _storeController = TextEditingController();
+      _branchController = TextEditingController();
       _amountController = TextEditingController(text: '0.50');
+      _packagesController = TextEditingController(text: '1');
       _barcodeController = TextEditingController();
       _notesController = TextEditingController();
       _issueDate = today;
@@ -116,7 +132,9 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   @override
   void dispose() {
     _storeController.dispose();
+    _branchController.dispose();
     _amountController.dispose();
+    _packagesController.dispose();
     _barcodeController.dispose();
     _notesController.dispose();
 
@@ -136,7 +154,29 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     final current =
         double.tryParse(_amountController.text.replaceAll(',', '.')) ?? 0.0;
     final next = (current + delta).clamp(0.50, 5000.0);
-    _amountController.text = next.toStringAsFixed(2);
+    setState(() {
+      _amountController.text = next.toStringAsFixed(2);
+      _packagesController.text = '${(next / 0.50).round()}';
+    });
+  }
+
+  void _setAmountPreset(double amount) {
+    setState(() {
+      _amountController.text = amount.toStringAsFixed(2);
+      _packagesController.text = '${(amount / 0.50).round()}';
+    });
+  }
+
+  void _onPackagesChanged(String raw) {
+    final count = int.tryParse(raw.trim());
+    if (count == null || count <= 0) {
+      setState(() => _amountController.text = '');
+      return;
+    }
+    final amount = (count * 0.50).clamp(0.50, 5000.0);
+    setState(() {
+      _amountController.text = amount.toStringAsFixed(2);
+    });
   }
 
   Future<void> _pickDate({required bool isIssue}) async {
@@ -231,9 +271,12 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
       final amount =
           double.parse(_amountController.text.trim().replaceAll(',', '.'));
 
+      final branchTrimmed = _branchController.text.trim();
       if (_isEditing) {
         final updated = widget.existingVoucher!.copyWith(
           storeName: _storeController.text.trim(),
+          branchLocation: branchTrimmed.isEmpty ? null : branchTrimmed,
+          clearBranchLocation: branchTrimmed.isEmpty,
           amount: amount,
           issueDate: _issueDate,
           expiryDate: _expiryDate,
@@ -249,6 +292,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
         final voucher = SgrVoucher(
           id: _uuid.v4(),
           storeName: _storeController.text.trim(),
+          branchLocation: branchTrimmed.isEmpty ? null : branchTrimmed,
           amount: amount,
           issueDate: _issueDate,
           expiryDate: _expiryDate,
@@ -280,7 +324,9 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final dateFmt = DateFormat('dd.MM.yyyy');
-    final availableStores = context.watch<AppProvider>().allAvailableStores;
+    final provider = context.watch<AppProvider>();
+    final availableStores = provider.allAvailableStores;
+    final recentBranches = provider.recentBranchesForStore(_storeController.text);
 
     final isBatch = widget.batchIndex != null && widget.batchTotal != null;
     final hasMoreInBatch =
@@ -330,7 +376,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                 );
               },
               onSelected: (selection) {
-                _storeController.text = selection;
+                setState(() => _storeController.text = selection);
               },
               fieldViewBuilder: (ctx, controller, focusNode, onSubmit) {
                 controller.addListener(() {
@@ -357,37 +403,112 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
               },
             ),
             const SizedBox(height: 14),
+            TextFormField(
+              controller: _branchController,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: 'Filială / Locație (opțional)',
+                hintText: 'ex. Militari, Piața Sudului, AFI',
+                prefixIcon: const Icon(Icons.place_outlined),
+                suffixIcon: _branchController.text.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Șterge locația',
+                        onPressed: () =>
+                            setState(() => _branchController.clear()),
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      )
+                    : null,
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            if (recentBranches.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: recentBranches.map((branch) {
+                  final selected = _branchController.text.trim().toLowerCase() ==
+                      branch.toLowerCase();
+                  return ChoiceChip(
+                    label: Text(branch),
+                    selected: selected,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) {
+                      setState(() {
+                        _branchController.text = selected ? '' : branch;
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+            const SizedBox(height: 14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: TextFormField(
-                    controller: _amountController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: AppTheme.tabularFigures,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Sumă (RON)',
-                      hintText: 'ex. 3.50',
-                      prefixIcon: Icon(Icons.payments_outlined),
-                      suffixText: 'RON',
-                    ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Introdu suma';
-                      }
-                      final parsed =
-                          double.tryParse(val.trim().replaceAll(',', '.'));
-                      if (parsed == null || parsed <= 0) {
-                        return 'Sumă invalidă';
-                      }
-                      return null;
-                    },
-                  ),
+                  child: _usePackageCountInput
+                      ? TextFormField(
+                          controller: _packagesController,
+                          keyboardType: TextInputType.number,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: AppTheme.tabularFigures,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Nr. ambalaje SGR',
+                            hintText: 'ex. 14',
+                            prefixIcon: const Icon(Icons.recycling_rounded),
+                            suffixText: _amountController.text.isNotEmpty
+                                ? '= ${_amountController.text.replaceAll('.', ',')} RON'
+                                : '× 0,50 RON',
+                          ),
+                          onChanged: _onPackagesChanged,
+                          validator: (_) {
+                            final parsed = double.tryParse(
+                              _amountController.text.trim().replaceAll(',', '.'),
+                            );
+                            if (parsed == null || parsed <= 0) {
+                              return 'Introdu un număr valid de ambalaje';
+                            }
+                            return null;
+                          },
+                        )
+                      : TextFormField(
+                          controller: _amountController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: AppTheme.tabularFigures,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Sumă (RON)',
+                            hintText: 'ex. 3.50',
+                            prefixIcon: Icon(Icons.payments_outlined),
+                            suffixText: 'RON',
+                          ),
+                          onChanged: (val) {
+                            final parsed =
+                                double.tryParse(val.trim().replaceAll(',', '.'));
+                            if (parsed != null && parsed > 0) {
+                              _packagesController.text =
+                                  '${(parsed / 0.50).round()}';
+                            }
+                          },
+                          validator: (val) {
+                            if (val == null || val.trim().isEmpty) {
+                              return 'Introdu suma';
+                            }
+                            final parsed =
+                                double.tryParse(val.trim().replaceAll(',', '.'));
+                            if (parsed == null || parsed <= 0) {
+                              return 'Sumă invalidă';
+                            }
+                            return null;
+                          },
+                        ),
                 ),
                 const SizedBox(width: 10),
                 Column(
@@ -417,6 +538,48 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                       ),
                     ),
                   ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ..._quickAmountPresets.map(
+                  (preset) => ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(
+                      '${preset.toStringAsFixed(2).replaceAll('.', ',')} RON',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontFeatures: AppTheme.tabularFigures,
+                      ),
+                    ),
+                    onPressed: () => _setAmountPreset(preset),
+                  ),
+                ),
+                FilterChip(
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(Icons.recycling_rounded, size: 15),
+                  label: const Text(
+                    'Nr. ambalaje',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  selected: _usePackageCountInput,
+                  onSelected: (selected) {
+                    setState(() {
+                      _usePackageCountInput = selected;
+                      final current = double.tryParse(
+                        _amountController.text.trim().replaceAll(',', '.'),
+                      );
+                      if (current != null && current > 0) {
+                        _packagesController.text =
+                            '${(current / 0.50).round()}';
+                      }
+                    });
+                  },
                 ),
               ],
             ),

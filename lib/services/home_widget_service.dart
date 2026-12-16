@@ -20,10 +20,13 @@ class HomeWidgetService {
 
   final StreamController<QuickLaunchAction> _actionController =
       StreamController<QuickLaunchAction>.broadcast();
+  final StreamController<List<String>> _sharedImagesController =
+      StreamController<List<String>>.broadcast();
 
   bool _handlerRegistered = false;
 
   Stream<QuickLaunchAction> get actions => _actionController.stream;
+  Stream<List<String>> get sharedImages => _sharedImagesController.stream;
 
   void ensureInitialized() {
     if (_handlerRegistered || !Platform.isAndroid) return;
@@ -34,6 +37,12 @@ class HomeWidgetService {
         final parsed = _parseAction(raw);
         if (parsed != null) {
           _actionController.add(parsed);
+        }
+      } else if (call.method == 'onSharedImages') {
+        final rawList = call.arguments as List<dynamic>?;
+        final paths = rawList?.whereType<String>().toList() ?? const [];
+        if (paths.isNotEmpty) {
+          _sharedImagesController.add(paths);
         }
       }
     });
@@ -47,6 +56,18 @@ class HomeWidgetService {
       return _parseAction(raw);
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<List<String>> consumePendingSharedImages() async {
+    if (!Platform.isAndroid) return const [];
+    ensureInitialized();
+    try {
+      final rawList =
+          await _channel.invokeMethod<List<dynamic>>('consumeSharedImages');
+      return rawList?.whereType<String>().toList() ?? const [];
+    } catch (_) {
+      return const [];
     }
   }
 

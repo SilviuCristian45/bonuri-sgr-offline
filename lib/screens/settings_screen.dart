@@ -8,6 +8,7 @@ import '../services/backup_service.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import 'terms_screen.dart';
+import 'trash_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -512,6 +513,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   trailing: const Icon(Icons.folder_open_outlined, size: 19),
                   enabled: !_isBusyBackup,
                   onTap: _importBackup,
+                ),
+                Divider(color: p.border, height: 1),
+                ListTile(
+                  leading: const Icon(Icons.delete_outline_rounded),
+                  title: const Text('Șterse recent'),
+                  subtitle: Text(
+                    provider.deletedCount == 0
+                        ? 'Niciun bon în coșul de gunoi (păstrare 7 zile)'
+                        : '${provider.deletedCount} ${provider.deletedCount == 1 ? 'bon' : 'bonuri'} recuperabile (7 zile)',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const TrashScreen(),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
