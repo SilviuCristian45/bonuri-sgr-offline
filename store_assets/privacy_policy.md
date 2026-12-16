@@ -1,6 +1,6 @@
 # Politica de Confidențialitate — Bonuri Garanție
 
-**Ultima actualizare:** 15 decembrie 2026
+**Ultima actualizare:** 16 decembrie 2026
 
 Aplicația mobilă **Bonuri Garanție** respectă pe deplin confidențialitatea utilizatorilor săi. Această politică explică modul în care aplicația gestionează datele și permisiunile dispozitivului.
 
@@ -26,7 +26,7 @@ Aplicația solicită doar permisiunile strict necesare funcționalităților loc
 - **Cameră și Galerie foto (`CAMERA` / acces poze):** Folosite exclusiv pentru a fotografia sau importa poze ale bonurilor de garanție-returnare și pentru a rula local pe dispozitiv recunoașterea de text (OCR) și citirea codului de bare. Imaginile nu părăsesc niciodată telefonul.
 - **Biometrie / Securitate dispozitiv (`USE_BIOMETRIC` / Face ID / PIN telefon):** Folosite opțional, la alegerea utilizatorului, pentru a proteja accesul local la aplicație. Datele biometrice sunt gestionate exclusiv de sistemul de operare (Android/iOS) și nu sunt accesate sau stocate de aplicație.
 - **Notificări și Alarme locale (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`):** Folosite exclusiv pentru a programa alerte locale pe telefon înainte de expirarea bonurilor active salvate de tine.
-- **Stocare / Selector fișiere & Partajare (Backup ZIP):** Folosite doar la acțiunea explicită a utilizatorului din secțiunea *Setări → Backup & Restaurare*, pentru a exporta sau importa o arhivă `.zip` locală cu propriile bonuri.
+- **Stocare / Selector fișiere & Partajare (Backup ZIP & Trimite bon):** Folosite doar la acțiunea explicită a utilizatorului — pentru a exporta/importa o arhivă `.zip` locală (opțional criptată AES-256 cu parolă), pentru a primi o poză de bon prin meniul Share al sistemului sau pentru a trimite o imagine Wallet Pass a unui bon către aplicația aleasă de tine.
 
 ---
 

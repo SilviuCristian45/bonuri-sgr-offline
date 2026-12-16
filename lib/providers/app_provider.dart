@@ -75,6 +75,19 @@ class AppProvider extends ChangeNotifier {
   List<SgrVoucher> get deletedVouchers => List.unmodifiable(_deletedVouchers);
   int get deletedCount => _deletedVouchers.length;
   List<String> get customStores => List.unmodifiable(_customStores);
+
+  @visibleForTesting
+  void seedForTesting({
+    required List<SgrVoucher> vouchers,
+    List<SgrVoucher> deletedVouchers = const [],
+    AppSettingsModel? settings,
+  }) {
+    _vouchers = [...vouchers];
+    _deletedVouchers = [...deletedVouchers];
+    if (settings != null) _settings = settings;
+    _isLoading = false;
+    notifyListeners();
+  }
   AppSettingsModel get settings => _settings;
   bool get isLoading => _isLoading;
 
