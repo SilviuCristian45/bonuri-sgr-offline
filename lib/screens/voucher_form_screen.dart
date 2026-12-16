@@ -10,11 +10,25 @@ import '../providers/app_provider.dart';
 import '../services/sgr_receipt_parser.dart';
 import '../theme/app_theme.dart';
 
+/// Rezultatul întors de [VoucherFormScreen] către apelant (`HomeScreen`) la salvare.
 enum VoucherFormAction {
+  /// Bonul a fost salvat și fluxul se încheie.
   saved,
+
+  /// Bonul a fost salvat și utilizatorul dorește să scaneze imediat următorul bon cu camera.
   savedAndScanNext,
 }
 
+/// Ecran de creare, confirmare după OCR/Batch sau editare a unui bon SGR.
+///
+/// Moduri de funcționare:
+/// - **Editare**: când [existingVoucher] este furnizat;
+/// - **Confirmare scanare / Batch**: când [parsedReceipt] (+ opțional [batchIndex]/[batchTotal]) este furnizat;
+/// - **Adăugare manuală**: când ambele sunt `null` (implicit 0,50 RON și expirare +12 luni).
+///
+/// Invariant critic: în `dispose()`, dacă utilizatorul iese fără să salveze un bon nou scanat
+/// (`!_isEditing && !_didSave`), fișierul imagine de la [savedImagePath] este șters automat de pe disc
+/// pentru a evita acumularea de imagini orfane în `voucher_images/`.
 class VoucherFormScreen extends StatefulWidget {
   const VoucherFormScreen({
     super.key,

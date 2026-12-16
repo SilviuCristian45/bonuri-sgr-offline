@@ -8,6 +8,15 @@ import 'package:timezone/timezone.dart' as tz;
 import '../models/app_settings_model.dart';
 import '../models/sgr_voucher.dart';
 
+/// Serviciu pentru programarea și anularea notificărilor locale de expirare a bonurilor.
+///
+/// Detalii importante de implementare:
+/// - Fusul orar este setat explicit la `Europe/Bucharest` (cu fallback `UTC`).
+/// - Pe Android folosește `AndroidScheduleMode.inexactAllowWhileIdle` (rezistent la refuzul
+///   permisiunii `SCHEDULE_EXACT_ALARM`) și `ScheduledNotificationBootReceiver` din manifest.
+/// - Fiecare pereche `(voucherId, daysBefore)` are un ID determinist pe 31 biți ([_notificationId]).
+/// - Atenție: [cancelForVoucher] iterează lista `[30, 7, 1]` — dacă adaugi un nou prag de zile
+///   în `AppSettingsModel`, adaugă-l obligatoriu și acolo.
 class NotificationService {
   NotificationService._();
   static final NotificationService instance = NotificationService._();
@@ -21,6 +30,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
+  /// Inițializează timezone-urile, canalul de notificări și solicită permisiunile OS (idempotent).
   Future<void> initialize() async {
     if (_initialized) return;
 

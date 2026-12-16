@@ -11,18 +11,21 @@ import '../services/home_widget_service.dart';
 import '../services/notification_service.dart';
 import '../services/sgr_receipt_parser.dart';
 
+/// Filtrul principal de stare din `HomeScreen` (SegmentedButton).
 enum VoucherStatusFilter {
   active,
   used,
   expired,
 }
 
+/// Modul de sortare a listei de bonuri din `HomeScreen`.
 enum VoucherSortMode {
   expiryAsc,
   amountDesc,
   newestFirst,
 }
 
+/// Statistici agregate pe magazin, afișate în `StatsScreen` („Top magazine”).
 @immutable
 class StoreStatEntry {
   const StoreStatEntry({
@@ -44,6 +47,15 @@ class StoreStatEntry {
   final int usedCount;
 }
 
+/// Sursa unică de adevăr (ChangeNotifier) pentru întreaga aplicație.
+///
+/// Coordonează:
+/// - lista de bonuri active/folosite/expirate (`_vouchers`) și coșul de gunoi (`_deletedVouchers`);
+/// - magazinele personalizate (`_customStores`) pentru autocomplete și OCR;
+/// - setările utilizatorului (`_settings`, persistate în `SharedPreferences`);
+/// - filtrele, căutarea, sortarea și statisticile calculate în memorie;
+/// - efectele secundare la mutații: SQLite (`DatabaseService`), notificări (`NotificationService`),
+///   ștergerea imaginilor de pe disc și actualizarea widget-ului Android (`HomeWidgetService`).
 class AppProvider extends ChangeNotifier {
   static const _kAppLockEnabled = 'is_app_lock_enabled';
   static const _kLockTimeout = 'lock_timeout_seconds';
@@ -276,6 +288,8 @@ class AppProvider extends ChangeNotifier {
     );
   }
 
+  /// Căutare tolerantă la diacritice și majuscule pe magazin, filială, notițe,
+  /// cod de bare și sumă (atât cu punct `9.50`, cât și cu virgulă `9,50`).
   static bool matchesSearchQuery(SgrVoucher v, String query) {
     final q = _normalizeForSearch(query);
     if (q.isEmpty) return true;
@@ -317,6 +331,8 @@ class AppProvider extends ChangeNotifier {
     return buf.toString();
   }
 
+  /// Lista bonurilor vizibile în `HomeScreen`, după aplicarea filtrului de stare,
+  /// a magazinului selectat, a căutării și a modului de sortare curent.
   List<SgrVoucher> get filteredVouchers {
     final filtered = _vouchers.where((v) {
       switch (_statusFilter) {
@@ -361,6 +377,7 @@ class AppProvider extends ChangeNotifier {
     return filtered;
   }
 
+  /// Încarcă setările din `SharedPreferences` și datele inițiale din SQLite la pornirea aplicației.
   Future<void> initialize() async {
     _isLoading = true;
     notifyListeners();
@@ -465,6 +482,13 @@ class AppProvider extends ChangeNotifier {
     return result;
   }
 
+  /// Reîncarcă bonurile, coșul de gunoi și magazinele din SQLite.
+  ///
+  /// Efecte secundare importante:
+  /// 1. Purjează definitiv bonurile din coș mai vechi de [SgrVoucher.trashRetentionDays] zile
+  ///    împreună cu fișierele lor imagine de pe disc.
+  /// 2. Resetează `_selectedStore` dacă magazinul filtrat nu mai are niciun bon.
+  /// 3. Sincronizează asincron widget-ul nativ Android (`HomeWidgetService`).
   Future<void> reloadData() async {
     final cutoff = DateTime.now().subtract(
       const Duration(days: SgrVoucher.trashRetentionDays),
@@ -606,6 +630,8 @@ class AppProvider extends ChangeNotifier {
     return list;
   }
 
+  /// Salvează un bon nou în SQLite, îi programează notificările, incrementează
+  /// contorul de backup și reîncarcă starea (inclusiv widget-ul Android).
   Future<void> addVoucher(SgrVoucher voucher) async {
     await DatabaseService.instance.insertVoucher(voucher);
     await _ensureCustomStoreSaved(voucher.storeName);
@@ -618,6 +644,7 @@ class AppProvider extends ChangeNotifier {
     await reloadData();
   }
 
+  /// Actualizează un bon existent în SQLite și reprogramează sau anulează notificările.
   Future<void> updateVoucher(SgrVoucher voucher) async {
     await DatabaseService.instance.updateVoucher(voucher);
     await _ensureCustomStoreSaved(voucher.storeName);
@@ -629,6 +656,7 @@ class AppProvider extends ChangeNotifier {
     await reloadData();
   }
 
+  /// Marchează un bon ca folosit (setând `usedAt`) sau îl reactivează.
   Future<void> markVoucherUsed(SgrVoucher voucher, {required bool used}) async {
     final updated = voucher.copyWith(
       isUsed: used,

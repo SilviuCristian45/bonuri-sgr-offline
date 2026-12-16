@@ -17,6 +17,16 @@ import 'stats_screen.dart';
 import 'voucher_detail_screen.dart';
 import 'voucher_form_screen.dart';
 
+/// Ecranul principal (Dashboard) al aplicației.
+///
+/// Responsabilități principale:
+/// - card sumar cu totalul activ disponibil, bonuri active, total recuperat și shortcut-uri „La casă” / Calculator;
+/// - bannere contextuale: bonuri care expiră în <= 14 zile și reminder discret de backup ZIP;
+/// - filtrare după stare (Active / Folosite / Expirate), chips per magazin cu sumă activă,
+///   căutare live fără diacritice, sortare și opțiune de grupare pe magazine;
+/// - gesturi swipe (`Dismissible`): dreapta = marchează folosit (cu Undo), stânga = mută în coș (7 zile);
+/// - declanșarea scanării (cameră, galerie, batch galerie, Share-to-App din Android) și a acțiunilor
+///   rapide din Widget / App Shortcuts / Quick Settings Tile via `HomeWidgetService`.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 

@@ -4,6 +4,15 @@ Aplicație mobilă Flutter (Android & iOS), **100% locală (offline-first)**, pe
 
 > **Notă:** Aplicație independentă cu scop educațional și utilitar, neafiliată cu RetuRO sau cu lanțurile comerciale. Nu înlocuiește bonul fizic pe hârtie acolo unde magazinul solicită prezentarea acestuia.
 
+### Documentație completă de dezvoltare (`docs/`)
+
+Pentru mentenanță independentă (fără AI), consultă ghidul complet din [`docs/README.md`](docs/README.md):
+- [Arhitectură, fluxuri și dependențe](docs/ARHITECTURA.md)
+- [Model de date, SQLite, SharedPreferences și fișiere](docs/MODEL_DATE_SI_PERSISTENTA.md)
+- [Servicii de business și integrări native Android/iOS](docs/SERVICII_SI_INTEGRARI_NATIVE.md)
+- [Sistem de design, UI și ecrane](docs/UI_SI_ECRANE.md)
+- [Ghid practic de dezvoltare, rețete de mentenanță și depanare](docs/GHID_DEZVOLTARE_SI_MENTENANTA.md)
+
 ---
 
 ## 1. Cerințe de sistem
@@ -24,41 +33,55 @@ flutter doctor -v
 ## 2. Structura proiectului
 
 ```text
+docs/                                 # Documentație tehnică completă de dezvoltare (vezi docs/README.md)
+
 lib/
 ├── main.dart                         # Punct de intrare, Provider, MaterialApp, teme Light/Dark
 ├── models/
-│   ├── sgr_voucher.dart              # Modelul bonului + deduplicare + serializare SQLite/JSON
-│   └── app_settings_model.dart       # Preferințe (temă, blocare, notificări, termeni)
+│   ├── sgr_voucher.dart              # Modelul bonului + stări/urgențe + soft-delete + deduplicare
+│   └── app_settings_model.dart       # Preferințe (temă, blocare, notificări, grupare, backup, termeni)
 ├── providers/
-│   └── app_provider.dart             # State management (Provider + SharedPreferences)
+│   └── app_provider.dart             # State management (Provider + SharedPreferences + 0/1 Knapsack)
 ├── services/
 │   ├── auth_service.dart             # Biometrie / PIN telefon + KeyguardManager + suprimare re-blocare
-│   ├── database_service.dart         # Baza de date locală SQLite (sqflite)
-│   ├── ocr_scanner_service.dart      # Cameră/Galerie + Google ML Kit OCR & Barcode (on-device)
+│   ├── database_service.dart         # Baza de date locală SQLite (sqflite, schema v2, coș 7 zile)
+│   ├── ocr_scanner_service.dart      # Cameră/Galerie/Batch + Google ML Kit OCR & Barcode (on-device)
 │   ├── sgr_receipt_parser.dart       # Parser regex/euristici pentru magazine, sume, date, coduri
 │   ├── notification_service.dart     # Notificări locale de expirare (30 / 7 / 1 zile)
-│   └── backup_service.dart           # Export & Import/Restore local ZIP (JSON + poze)
+│   ├── backup_service.dart           # Export & Import/Restore local ZIP (necriptat sau AES-256)
+│   ├── home_widget_service.dart      # Bridge Android: Home Widget, App Shortcuts, QS Tile, Share-to-App
+│   └── voucher_share_service.dart    # Randare imagine PNG „Wallet Pass” (1080px) pentru partajare
 ├── theme/
 │   └── app_theme.dart                # Sistemul de design Light & Dark (AppPalette + AppTheme)
 ├── screens/
-│   ├── home_screen.dart              # Dashboard (total RON, filtre, chips magazine, scanare)
-│   ├── voucher_detail_screen.dart    # Mod Casă de Marcat (Wallet Pass, swipe, luminozitate, wakelock)
-│   ├── voucher_form_screen.dart      # Confirmare / editare rapidă + verificare duplicate
-│   ├── settings_screen.dart          # Aspect, Securitate, Notificări, Backup ZIP, Informații
+│   ├── home_screen.dart              # Dashboard (total RON, filtre, chips, swipe, căutare, calculator casă)
+│   ├── voucher_detail_screen.dart    # Mod Casă de Marcat (Wallet Pass, swipe, luminozitate, wakelock, landscape)
+│   ├── voucher_form_screen.dart      # Confirmare / editare / batch + mod nr. ambalaje + verificare duplicate
+│   ├── stats_screen.dart             # Impactul tău SGR (ambalaje estimate, evoluție lunară, top magazine)
+│   ├── settings_screen.dart          # Aspect, Securitate, Notificări, Backup ZIP AES-256, Coș, Informații
+│   ├── trash_screen.dart             # „Șterse recent” (coș de gunoi local cu retenție 7 zile)
 │   └── terms_screen.dart             # First-launch consent + pagina completă Termeni și condiții
 └── widgets/
     ├── auth_gate.dart                # Protecție la pornire și revenire din background
     └── voucher_card.dart             # Card bon din lista principală
 
+android/app/src/main/kotlin/ro/bonurigarantie/app/
+├── MainActivity.kt                   # FlutterFragmentActivity + MethodChannel-uri + Share-to-App
+├── BonuriWidgetProvider.kt           # Home Screen Widget Android (4×2, Light & Dark)
+└── SgrQuickSettingsTileService.kt    # Quick Settings Tile Android („Bonuri SGR”)
+
 test/
 ├── sgr_receipt_parser_test.dart      # Teste parser OCR + detecție poze nevalide
-└── voucher_and_auth_test.dart        # Teste duplicate, AuthService și persistare temă
+├── voucher_and_auth_test.dart        # Teste duplicate, AuthService și persistare temă
+├── backup_encryption_test.dart       # Teste backup ZIP necriptat & AES-256 (parolă + MAC)
+└── ux_features_test.dart             # Teste căutare, statistici, reminder backup, Knapsack, soft-delete
 
 store_assets/
 ├── PUBLISH_CHECKLIST.md              # Checklist complet pas-cu-pas pentru Google Play
 ├── RELEASE_SIGNING.md                # Comenzi keytool + configurare android/key.properties
-├── privacy_policy.md                 # Politica de confidențialitate (gata de Google Sites)
-├── play_store_listing.md             # Titlu, descrieri și setări Data Safety
+├── privacy_policy.md                 # Politica de confidențialitate
+├── play_store_listing.md             # Titlu, descrieri și setări Data Safety (Google Play)
+├── app_store_listing.md              # Listare Apple App Store
 ├── SCREENSHOTS_GUIDE.md              # Ghid capturi de ecran fără mărci înregistrate
 └── feature_graphic.png               # Grafică Google Play (1024×500 px)
 ```

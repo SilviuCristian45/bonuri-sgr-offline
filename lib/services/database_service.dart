@@ -3,6 +3,15 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/sgr_voucher.dart';
 
+/// Stratul de persistență locală SQLite (`bonuri_sgr.db`, schema v2).
+///
+/// Gestionează două tabele:
+/// - `vouchers` — toate bonurile SGR (inclusiv cele din coșul de gunoi cu `deletedAt != null`);
+/// - `custom_stores` — magazine personalizate introduse de utilizator (folosite la autocomplete și OCR).
+///
+/// La adăugarea unei coloane noi în `vouchers`:
+/// 1. Crește `_dbVersion` (ex. `2` -> `3`);
+/// 2. Adaugă coloana atât în `_onCreate` (pentru instalări noi), cât și în `_onUpgrade` (`if (oldVersion < 3)`).
 class DatabaseService {
   DatabaseService._();
   static final DatabaseService instance = DatabaseService._();
@@ -74,6 +83,7 @@ class DatabaseService {
     }
   }
 
+  /// Returnează toate bonurile. Implicit exclude coșul de gunoi (`deletedAt IS NULL`).
   Future<List<SgrVoucher>> getAllVouchers({bool includeDeleted = false}) async {
     final db = await database;
     final rows = await db.query(
@@ -84,6 +94,7 @@ class DatabaseService {
     return rows.map(SgrVoucher.fromMap).toList();
   }
 
+  /// Returnează bonurile aflate în coșul de gunoi („Șterse recent”), cele mai recente primele.
   Future<List<SgrVoucher>> getDeletedVouchers() async {
     final db = await database;
     final rows = await db.query(
@@ -94,6 +105,7 @@ class DatabaseService {
     return rows.map(SgrVoucher.fromMap).toList();
   }
 
+  /// Marchează bonul ca șters temporar (soft-delete); imaginea de pe disc se păstrează până la purjare.
   Future<void> softDeleteVoucher(String id, DateTime deletedAt) async {
     final db = await database;
     await db.update(
@@ -104,6 +116,7 @@ class DatabaseService {
     );
   }
 
+  /// Scoate un bon din coșul de gunoi (`deletedAt = NULL`).
   Future<void> restoreVoucher(String id) async {
     final db = await database;
     await db.update(

@@ -13,6 +13,22 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
+/**
+ * Activitatea principală Android a aplicației Bonuri Garanție.
+ *
+ * IMPORTANT: Trebuie să extindă [FlutterFragmentActivity] (NU `FlutterActivity`),
+ * condiție obligatorie pentru ca `local_auth` să poată afișa BiometricPrompt pe Android.
+ *
+ * Expune două MethodChannel-uri către codul Dart:
+ * - `ro.sgr.bonuri/device_security`: verifică `KeyguardManager.isDeviceSecure` (`AuthService`).
+ * - `ro.sgr.bonuri/ux_bridge`:
+ *   - primește actualizări pentru Home Screen Widget & Quick Settings Tile (`updateHomeWidget`),
+ *     salvate în SharedPreferences (`bonuri_home_widget`);
+ *   - livrează către Flutter acțiunile de lansare rapidă (Widget / App Shortcuts / QS Tile)
+ *     și imaginile partajate din alte aplicații (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`),
+ *     atât la cold start (`consumeLaunchAction` / `consumeSharedImages`),
+ *     cât și la warm start (`onNewIntent` -> `onLaunchAction` / `onSharedImages`).
+ */
 class MainActivity : FlutterFragmentActivity() {
     private val securityChannel = "ro.sgr.bonuri/device_security"
     private val uxBridgeChannelName = "ro.sgr.bonuri/ux_bridge"

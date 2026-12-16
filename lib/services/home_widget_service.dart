@@ -12,6 +12,19 @@ enum QuickLaunchAction {
   addManual,
 }
 
+/// Pod bidirecțional (`MethodChannel('ro.sgr.bonuri/ux_bridge')`) între Flutter și
+/// integrările native Android: Home Screen Widget, App Shortcuts, Quick Settings Tile și
+/// Android Share-to-App (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`).
+///
+/// Pe iOS metodele sunt no-op (`if (!Platform.isAndroid) return`).
+///
+/// Flux dublu pentru evenimentele de lansare:
+/// - **Cold start**: `MainActivity.kt` păstrează intent-ul în `pending*` și Flutter îl preia
+///   o singură dată la inițializare cu [consumePendingLaunchAction] / [consumePendingSharedImages].
+/// - **Warm start** (`onNewIntent`): `MainActivity.kt` trimite direct `onLaunchAction` /
+///   `onSharedImages` pe canal, emise în stream-urile [actions] și [sharedImages].
+///
+/// Atenție: Numele canalului `ro.sgr.bonuri/ux_bridge` trebuie să rămână identic cu `MainActivity.kt`.
 class HomeWidgetService {
   HomeWidgetService._();
   static final HomeWidgetService instance = HomeWidgetService._();
@@ -28,6 +41,7 @@ class HomeWidgetService {
   Stream<QuickLaunchAction> get actions => _actionController.stream;
   Stream<List<String>> get sharedImages => _sharedImagesController.stream;
 
+  /// Înregistrează handler-ul pentru apelurile venite din Android (`onNewIntent`), idempotent.
   void ensureInitialized() {
     if (_handlerRegistered || !Platform.isAndroid) return;
     _handlerRegistered = true;
@@ -48,6 +62,7 @@ class HomeWidgetService {
     });
   }
 
+  /// Consumă o acțiune de lansare (Widget / Shortcut / QS Tile) primită la cold start.
   Future<QuickLaunchAction?> consumePendingLaunchAction() async {
     if (!Platform.isAndroid) return null;
     ensureInitialized();
@@ -59,6 +74,7 @@ class HomeWidgetService {
     }
   }
 
+  /// Consumă căile imaginilor partajate din alte aplicații (Share-to-App) la cold start.
   Future<List<String>> consumePendingSharedImages() async {
     if (!Platform.isAndroid) return const [];
     ensureInitialized();

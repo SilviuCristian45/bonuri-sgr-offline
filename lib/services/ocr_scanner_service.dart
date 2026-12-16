@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import 'auth_service.dart';
 import 'sgr_receipt_parser.dart';
 
+/// Rezultatul unei scanări individuale reușite (date parsate + calea imaginii salvate local).
 class ScanResult {
   const ScanResult({
     required this.parsedReceipt,
@@ -21,6 +22,7 @@ class ScanResult {
   final String savedImagePath;
 }
 
+/// Rezultatul unei scanări în serie (Batch din Galerie sau Share-to-App cu mai multe poze).
 class BatchScanSummary {
   const BatchScanSummary({
     required this.validResults,
@@ -36,15 +38,27 @@ class BatchScanSummary {
       validResults.length + skippedNonReceiptCount + failedCount;
 }
 
+/// Aruncată când imaginea nu pare să fie un bon SGR (filtrată de `SgrReceiptParser.isLikelyReceipt`).
 class NotAnSgrReceiptException implements Exception {
   const NotAnSgrReceiptException();
 }
 
+/// Aruncată când fișierul imagine nu poate fi citit/procesat tehnic de ML Kit.
 class ReceiptScanException implements Exception {
   const ReceiptScanException(this.userMessage);
   final String userMessage;
 }
 
+/// Serviciu 100% on-device pentru captură/import imagini, OCR (ML Kit Latin) și citire coduri de bare.
+///
+/// Ciclul de viață al imaginilor:
+/// 1. Imaginea selectată este copiată imediat în `<AppDocuments>/voucher_images/sgr_<uuid><ext>`.
+/// 2. Se rulează local `TextRecognizer` + `BarcodeScanner` și se parsează cu [SgrReceiptParser].
+/// 3. Dacă imaginea nu este bon SGR sau procesarea eșuează, copia este ștearsă imediat.
+/// 4. Dacă utilizatorul anulează salvarea în `VoucherFormScreen`, curățarea se face în `dispose()`.
+///
+/// Important: Toate apelurile `ImagePicker` rulează în `AuthService.instance.runWithoutRelock`
+/// pentru a evita re-blocarea aplicației la întoarcerea din cameră/galerie.
 class OcrScannerService {
   OcrScannerService._();
   static final OcrScannerService instance = OcrScannerService._();

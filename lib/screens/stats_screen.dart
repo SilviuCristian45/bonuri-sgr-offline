@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 
+/// Ecranul „Impactul tău SGR”: ambalaje reciclate estimate (0,50 RON/ambalaj),
+/// evoluție lunară (luna curentă vs. luna trecută), stare portofel și top magazine.
 class StatsScreen extends StatelessWidget {
   const StatsScreen({super.key});
 

@@ -9,6 +9,15 @@ import android.content.Intent
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 
+/**
+ * Provider-ul nativ Android pentru widget-ul de pe Home Screen („Bonuri Garanție”, 4×2).
+ *
+ * Citește sumarul calculat în Flutter din `SharedPreferences` ([PREFS_NAME]) — aceleași chei
+ * fiind citite și de [SgrQuickSettingsTileService] — și configurează 3 PendingIntent-uri:
+ * - tap pe card: deschide aplicația;
+ * - „+ Scanează”: trimite [ACTION_SCAN] către [MainActivity];
+ * - „La casă”: trimite [ACTION_CHECKOUT] către [MainActivity].
+ */
 class BonuriWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(

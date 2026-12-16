@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+/// Nivelul de urgență al unui bon SGR, folosit pentru badge-uri și culori în UI.
 enum VoucherExpiryUrgency {
   expired,
   critical, // < 7 zile
@@ -8,6 +9,17 @@ enum VoucherExpiryUrgency {
   used,
 }
 
+/// Modelul imutabil al unui bon/voucher de garanție-returnare (SGR).
+///
+/// Este persistat în tabela SQLite `vouchers` prin [toMap]/[SgrVoucher.fromMap]
+/// și serializat în arhivele ZIP de backup prin [toBackupJson]/[SgrVoucher.fromBackupJson].
+///
+/// Atenție la ciclul de viață al stărilor:
+/// - **Șters temporar (coș de gunoi)**: `deletedAt != null` ([isDeleted] == `true`).
+///   Nu este considerat nici activ, nici expirat, și se purjează automat după [trashRetentionDays] zile.
+/// - **Folosit**: `isUsed == true` (și `deletedAt == null`).
+/// - **Expirat**: neșters, nefolosit și data curentă a trecut de ora `23:59:59` a lui [expiryDate].
+/// - **Activ**: neșters, nefolosit și neexpirat ([isActive] == `true`).
 @immutable
 class SgrVoucher {
   const SgrVoucher({
@@ -44,16 +56,20 @@ class SgrVoucher {
   final String rawOcrText;
   final DateTime createdAt;
 
+  /// Numărul de zile cât un bon șters rămâne recuperabil în „Șterse recent”.
   static const int trashRetentionDays = 7;
 
+  /// `true` dacă bonul a fost mutat în coșul de gunoi (soft-delete).
   bool get isDeleted => deletedAt != null;
 
+  /// Câte zile mai rămân până la ștergerea definitivă automată din coșul de gunoi.
   int get daysLeftInTrash {
     if (deletedAt == null) return trashRetentionDays;
     final elapsed = DateTime.now().difference(deletedAt!).inDays;
     return (trashRetentionDays - elapsed).clamp(0, trashRetentionDays);
   }
 
+  /// Un bon este valabil pe tot parcursul zilei de expirare (până la 23:59:59).
   DateTime get _expiryEndOfDay => DateTime(
         expiryDate.year,
         expiryDate.month,
@@ -63,11 +79,15 @@ class SgrVoucher {
         59,
       );
 
+  /// `true` dacă bonul nu e șters, nu e folosit și a depășit ziua de expirare.
   bool get isExpired =>
       !isDeleted && !isUsed && DateTime.now().isAfter(_expiryEndOfDay);
 
+  /// `true` dacă bonul poate fi încă folosit la casa de marcat.
   bool get isActive => !isDeleted && !isUsed && !isExpired;
 
+  /// Diferența în zile calendaristice dintre [expiryDate] și ziua curentă
+  /// (`0` = expiră azi, `1` = expiră mâine, negativ = deja expirat).
   int get daysUntilExpiry {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -154,6 +174,7 @@ class SgrVoucher {
     );
   }
 
+  /// Serializează modelul într-o hartă compatibilă cu coloanele tabelei SQLite `vouchers`.
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -174,6 +195,7 @@ class SgrVoucher {
     };
   }
 
+  /// Reconstruiește un [SgrVoucher] dintr-un rând citit din SQLite (`vouchers`).
   factory SgrVoucher.fromMap(Map<String, dynamic> map) {
     return SgrVoucher(
       id: map['id'] as String,
@@ -198,6 +220,10 @@ class SgrVoucher {
     );
   }
 
+  /// Serializează bonul pentru `backup.json` din arhiva ZIP.
+  ///
+  /// [relativeImageName] este calea relativă în interiorul ZIP-ului (ex. `images/<id>_bon.jpg`).
+  /// Câmpul `deletedAt` nu este inclus: backup-ul exportă doar bonurile neșterse.
   Map<String, dynamic> toBackupJson({String? relativeImageName}) {
     return {
       'id': id,
@@ -217,6 +243,7 @@ class SgrVoucher {
     };
   }
 
+  /// Reconstruiește un [SgrVoucher] din `backup.json` (cu calea locală a imaginii restaurate).
   factory SgrVoucher.fromBackupJson(
     Map<String, dynamic> json, {
     String? resolvedImagePath,

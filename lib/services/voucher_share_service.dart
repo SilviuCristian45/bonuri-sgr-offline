@@ -18,6 +18,9 @@ class VoucherShareService {
   VoucherShareService._();
   static final VoucherShareService instance = VoucherShareService._();
 
+  /// Mapează tipul salvat în DB (`code128`, `ean13`, `ean8`, `itf`, `code39`, `qr`)
+  /// la generatorul `Barcode` potrivit, cu fallback sigur pe `Code 128` dacă valoarea
+  /// nu respectă lungimea/formatul strict al standardului (ex. EAN-13 != 13 cifre).
   static Barcode resolveBarcode(String type, String value) {
     switch (type.toLowerCase()) {
       case 'ean13':

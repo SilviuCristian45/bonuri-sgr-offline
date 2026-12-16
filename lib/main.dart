@@ -13,6 +13,14 @@ import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/auth_gate.dart';
 
+/// Punctul de intrare al aplicației **Bonuri Garanție** (100% offline-first).
+///
+/// Ordinea de inițializare este importantă:
+/// 1. `WidgetsFlutterBinding.ensureInitialized()` — necesar înaintea oricărui plugin nativ.
+/// 2. `initializeDateFormatting('ro_RO')` — formatare date/luni în limba română (`intl`).
+/// 3. `NotificationService.instance.initialize()` — fus orar `Europe/Bucharest` + permisiuni.
+/// 4. `AppProvider.initialize()` — încarcă preferințele din `SharedPreferences` și bonurile din SQLite.
+/// 5. `rescheduleAll(...)` (fără blocarea UI) — resincronizează notificările locale după restart OS.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('ro_RO');
@@ -38,6 +46,10 @@ Future<void> main() async {
   );
 }
 
+/// Rădăcina aplicației Flutter.
+///
+/// Ierarhia ecranelor de protecție la pornire este:
+/// `AuthGate` (biometrie / PIN telefon) -> `TermsConsentGate` (acord prima rulare) -> `HomeScreen`.
 class BonuriSgrApp extends StatelessWidget {
   const BonuriSgrApp({super.key});
 

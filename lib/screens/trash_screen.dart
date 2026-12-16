@@ -6,6 +6,10 @@ import '../models/sgr_voucher.dart';
 import '../providers/app_provider.dart';
 import '../theme/app_theme.dart';
 
+/// Ecranul „Șterse recent” (coș de gunoi local cu retenție de 7 zile).
+///
+/// Permite restaurarea bonurilor șterse temporar (`deletedAt != null`), ștergerea definitivă
+/// individuală sau golirea completă a coșului (cu ștergerea imaginilor de pe disc).
 class TrashScreen extends StatelessWidget {
   const TrashScreen({super.key});
 

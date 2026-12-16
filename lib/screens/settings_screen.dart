@@ -10,6 +10,12 @@ import '../theme/app_theme.dart';
 import 'terms_screen.dart';
 import 'trash_screen.dart';
 
+/// Ecranul de configurare al aplicației: Aspect, Securitate, Notificări, Backup ZIP și Informații.
+///
+/// Include dialogurile locale pentru:
+/// - export backup ZIP necriptat sau protejat cu parolă AES-256 (`_ExportBackupDialog`);
+/// - decriptarea și verificarea parolei la import (`_DecryptBackupDialog`);
+/// - acces către coșul de gunoi (`TrashScreen`) și Termeni și condiții (`TermsScreen`).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 

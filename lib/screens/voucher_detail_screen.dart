@@ -14,6 +14,18 @@ import '../services/voucher_share_service.dart';
 import '../theme/app_theme.dart';
 import 'voucher_form_screen.dart';
 
+/// Ecranul „Mod Casă de Marcat” (Wallet Pass) pentru prezentarea codurilor de bare la scanare.
+///
+/// Funcționalități cheie:
+/// - **Sesiune multi-bon (`PageView`)**: încarcă automat toate bonurile active ale aceluiași magazin
+///   sau o selecție personalizată venită din Calculatorul de sumă ([customSessionVoucherIds]);
+/// - **Avans automat**: la „Marchează ca folosit”, trece automat la următorul bon activ și
+///   afișează progresul sesiunii (sumă scăzută + bonuri rămase) cu acțiune Undo;
+/// - **Hardware la casă**: activează `WakelockPlus` pe toată durata ecranului și crește luminozitatea
+///   la 100% (dacă `autoMaxBrightness` este activ), resetând ambele în `dispose()`;
+/// - **Contrast maxim**: zona codului de bare este mereu pe fundal `#FFFFFF` (inclusiv în Dark Mode),
+///   cu toggle spre poza originală a bonului, mod fullscreen Landscape (`_FullscreenBarcodeScreen`)
+///   și partajare ca imagine PNG curată (`VoucherShareService`).
 class VoucherDetailScreen extends StatefulWidget {
   const VoucherDetailScreen({
     super.key,

@@ -15,11 +15,16 @@ import 'database_service.dart';
 import 'notification_service.dart';
 import 'ocr_scanner_service.dart';
 
+/// Strategia de restaurare a unei arhive de backup ZIP.
 enum BackupRestoreMode {
+  /// Păstrează bonurile locale și adaugă doar bonurile noi (deduplicate după `id` și `dedupeKey`).
   merge,
+
+  /// Șterge complet baza de date și imaginile locale, apoi încarcă exact conținutul arhivei.
   replace,
 }
 
+/// Excepție aruncată când arhiva ZIP este criptată și parola lipsește, e greșită sau MAC-ul e invalid.
 class BackupPasswordException implements Exception {
   const BackupPasswordException({required this.wrongPassword});
 
@@ -35,6 +40,7 @@ class BackupPasswordException implements Exception {
   String toString() => 'BackupPasswordException(wrongPassword: $wrongPassword)';
 }
 
+/// Rezumatul operației de import/restaurare returnat către UI (`SettingsScreen`).
 class BackupImportResult {
   const BackupImportResult({
     required this.importedCount,
@@ -49,6 +55,15 @@ class BackupImportResult {
   final int customStoresCount;
 }
 
+/// Serviciu local de Export & Import/Restore în format ZIP (necriptat sau WinZip AES-256).
+///
+/// Structura arhivei (`schemaVersion = 1`):
+/// - `backup.json` — metadate (`app: "bonuri_sgr"`), lista de bonuri active/folosite/expirate
+///   (fără coșul de gunoi) și `customStores`;
+/// - `images/<voucherId>_<basename>` — fotografiile bonurilor asociate.
+///
+/// Invariant critic de siguranță: la import, [decodeBackupBytes] citește și verifică MAC/CRC
+/// pentru toate fișierele *înainte* de a șterge baza de date în modul [BackupRestoreMode.replace].
 class BackupService {
   BackupService._();
   static final BackupService instance = BackupService._();

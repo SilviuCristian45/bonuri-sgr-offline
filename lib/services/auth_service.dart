@@ -25,6 +25,17 @@ enum StartupAuthDecision {
   allowImmediateAccess,
 }
 
+/// Serviciu singleton pentru verificarea securității dispozitivului și autentificarea locală.
+///
+/// Combină:
+/// - canalul nativ Android `ro.sgr.bonuri/device_security` (`KeyguardManager.isDeviceSecure`),
+///   pentru a detecta fiabil lipsa unui PIN/model/parolă;
+/// - pluginul `local_auth` (biometrie sau credențiale de ecran — `biometricOnly: false`);
+/// - mecanismul [runWithoutRelock], care suprimă re-blocarea în `AuthGate` atunci când
+///   utilizatorul pleacă temporar în cameră, galerie, file picker sau share sheet.
+///
+/// Atenție: Numele canalului `ro.sgr.bonuri/device_security` trebuie să coincidă exact cu
+/// cel din `android/app/src/main/kotlin/ro/bonurigarantie/app/MainActivity.kt`.
 class AuthService {
   AuthService._();
   static final AuthService instance = AuthService._();

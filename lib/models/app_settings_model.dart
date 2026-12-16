@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Preferințele locale ale utilizatorului, persistate în `SharedPreferences` prin `AppProvider`.
+///
+/// La adăugarea unui câmp nou aici, actualizează obligatoriu și:
+/// - cheile + `_loadSettings()` + `updateSettings()` din `lib/providers/app_provider.dart`
+/// - UI-ul din `lib/screens/settings_screen.dart` (dacă este configurabil de utilizator).
 @immutable
 class AppSettingsModel {
   const AppSettingsModel({
@@ -22,20 +27,45 @@ class AppSettingsModel {
   final bool isAppLockEnabled;
 
   /// După câte secunde în background se cere din nou autentificarea.
-  /// 0 = imediat la revenire.
+  /// `0` = imediat la revenire.
   final int lockTimeoutSeconds;
+
+  /// Ora (0–23) la care sunt programate notificările locale de expirare.
   final int notificationHour;
+
+  /// Minutul (0–59) la care sunt programate notificările locale de expirare.
   final int notificationMinute;
+
+  /// Notificare cu 30 de zile înainte de expirare.
   final bool notify30Days;
+
+  /// Notificare cu 7 zile înainte de expirare.
   final bool notify7Days;
+
+  /// Notificare cu 1 zi înainte de expirare.
   final bool notify1Day;
+
+  /// Tema aplicației (Sistem / Luminos / Întunecat).
   final ThemeMode themeMode;
+
+  /// Crește automat luminozitatea ecranului la 100% în `VoucherDetailScreen` (Mod Casă de Marcat).
   final bool autoMaxBrightness;
+
+  /// `true` după ce utilizatorul a acceptat termenii la prima lansare (`TermsConsentGate`).
   final bool hasAcceptedTerms;
+
+  /// Grupează lista de bonuri din `HomeScreen` pe magazine (carduri expandabile).
   final bool groupByStore;
+
+  /// Data și ora ultimului export de backup ZIP reușit (folosită de reminder-ul de backup).
   final DateTime? lastBackupAt;
+
+  /// Contor de bonuri adăugate de la ultimul backup (declanșează reminder la >= 10 bonuri).
   final int vouchersAddedSinceBackup;
 
+  /// Lista pragurilor active de notificare (în zile înainte de expirare), ex. `[30, 7, 1]`.
+  ///
+  /// Notă: Dacă adaugi praguri noi aici, adaugă-le și în `NotificationService.cancelForVoucher`.
   List<int> get enabledWarningDays {
     final days = <int>[];
     if (notify30Days) days.add(30);

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+/// Rezultatul imutabil al parsării textului OCR + codului de bare al unui bon SGR.
 @immutable
 class ParsedSgrReceipt {
   const ParsedSgrReceipt({
@@ -25,6 +26,19 @@ class ParsedSgrReceipt {
   final bool isLikelyReceipt;
 }
 
+/// Parser pur Dart (fără dependențe native, ușor de testat unitar) pentru bonuri SGR din România.
+///
+/// Extrage din textul OCR brut și codul de bare opțional:
+/// - **Magazinul** ([detectStore]): 4 niveluri — pattern-uri cunoscute -> indicii combinate
+///   (ex. Tomra + 12 luni => Lidl) -> magazine personalizate -> fallback universal din antet;
+/// - **Suma în RON** ([detectAmount]): 4 regex-uri cu scoring (prioritate + bonus +25 pt multipli de 0,50 RON);
+/// - **Data emiterii și expirării** ([detectIssueDate], [detectExpiryDate]): suportă `DD-MMM-YYYY`
+///   (RO/EN), `YYYY-MM-DD`, `DD.MM.YYYY`, durate explicite (`12 luni`, `1 an`, `30 zile`) și default `+12 luni`;
+/// - **Codul de bare** ([detectBarcodeFromOcr]): fallback numeric de 16–24 cifre dacă ML Kit nu l-a citit;
+/// - **Validarea** ([_evaluateIsLikelyReceipt]): respinge poze aleatorii fără legătură cu un bon.
+///
+/// Pentru a adăuga un magazin nou: adaugă numele în [knownStores], regex-urile în [_storePatterns]
+/// și un test în `test/sgr_receipt_parser_test.dart`.
 class SgrReceiptParser {
   static const List<String> knownStores = [
     'Lidl',

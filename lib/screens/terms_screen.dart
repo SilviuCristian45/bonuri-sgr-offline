@@ -202,6 +202,7 @@ class _ConsentRow extends StatelessWidget {
   }
 }
 
+/// Pagina completă „Termeni și condiții”, accesibilă din `TermsConsentGate` și `SettingsScreen`.
 class TermsScreen extends StatelessWidget {
   const TermsScreen({super.key});
 

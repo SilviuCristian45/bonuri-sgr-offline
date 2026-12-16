@@ -127,6 +127,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   }
 }
 
+/// Acces rapid din orice widget la paleta temei active: `final p = context.palette;`.
 extension AppThemeContext on BuildContext {
   AppPalette get palette =>
       Theme.of(this).extension<AppPalette>() ??
@@ -135,9 +136,14 @@ extension AppThemeContext on BuildContext {
           : AppPalette.light);
 }
 
+/// Generatorul temelor Material 3 Light și Dark ale aplicației.
+///
+/// Folosește pachetul `material_ui` și extensia [AppPalette] pentru culori semantice,
+/// borduri fine de `1px` fără umbre grele și cifre tabulare ([tabularFigures]) pentru sume și date.
 class AppTheme {
   AppTheme._();
 
+  /// Activează cifrele cu lățime fixă (tabular figures) pentru alinierea curată a sumelor RON și a datelor.
   static const List<FontFeature> tabularFigures = [
     FontFeature.tabularFigures(),
   ];

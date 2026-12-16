@@ -12,6 +12,16 @@ enum _GateStatus {
   unlocked,
 }
 
+/// Poartă de autentificare la pornire și la revenirea din background.
+///
+/// Mașină de stări (`_GateStatus`):
+/// - `checking`: verifică `AppSettingsModel.isAppLockEnabled` și `AuthService.checkDeviceSecurity()`;
+/// - `offerSecuritySetup`: telefon fără PIN/biometrie — recomandă setarea sau permite continuarea fără blocare;
+/// - `locked`: solicită deblocarea prin biometrie / PIN telefon (`local_auth`);
+/// - `unlocked`: randează [child] (`TermsConsentGate` -> `HomeScreen`).
+///
+/// Re-blocarea după background respectă `lockTimeoutSeconds` și este suprimată automat
+/// în timpul fluxurilor externe de sistem protejate prin `AuthService.runWithoutRelock`.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key, required this.child});
 

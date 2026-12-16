@@ -4,6 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../models/sgr_voucher.dart';
 import '../theme/app_theme.dart';
 
+/// Card compact pentru afișarea unui bon SGR în lista din `HomeScreen`.
+///
+/// Afișează monograma magazinului, numele, filiala (dacă există), data expirării,
+/// badge-ul semantic de urgență (`Azi`, `Mâine`, `Xz`, `Folosit`, `Expirat`), suma în RON
+/// și butonul opțional de ștergere (vizibil pe fila „Folosite”).
 class VoucherCard extends StatelessWidget {
   const VoucherCard({
     super.key,
