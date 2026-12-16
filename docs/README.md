@@ -15,6 +15,7 @@ Aceasta este documentația tehnică completă a aplicației **Bonuri Garanție**
 | **[3. Servicii și Integrări Native](SERVICII_SI_INTEGRARI_NATIVE.md)** | Pipeline-ul OCR & `SgrReceiptParser`, autentificarea locală (`AuthService` + `AuthGate` + `runWithoutRelock`), backup ZIP AES-256 (`BackupService`), notificări locale (`NotificationService`), randare Wallet Pass PNG (`VoucherShareService`), MethodChannel-urile Android, Home Widget, Quick Settings Tile, App Shortcuts, Share-to-App și diferențele iOS. |
 | **[4. UI, Temă și Ecrane](UI_SI_ECRANE.md)** | Sistemul de design (`AppPalette` Light/Dark, `material_ui`, `tabularFigures`), fiecare ecran detaliat cu fluxurile și interacțiunile lui (`HomeScreen`, `VoucherDetailScreen`, `VoucherFormScreen`, `StatsScreen`, `SettingsScreen`, `TrashScreen`, `TermsScreen`). |
 | **[5. Ghid de Dezvoltare și Mentenanță](GHID_DEZVOLTARE_SI_MENTENANTA.md)** | Setup mediu, comenzi zilnice, suita de teste, **rețete pas-cu-pas** („Cum adaug un magazin / un câmp în DB / o setare / un prag de notificare”), **invarianți critici & capcane cunoscute** (R8 ML Kit, `FlutterFragmentActivity`, naming canale) și depanare. |
+| **[6. Specificație Serviciu Sync (Go + PostgreSQL, E2EE)](SYNC_PROTOCOL.md)** | Blueprint pentru viitorul serviciu opțional de sincronizare în Go (repository separat): cheie Vault E2EE fără cont, API `/v1`, PostgreSQL + filesystem blobs (fără S3), scripturi backup/restore, deploy bare-metal pe VPS + opțional Docker. |
 
 ---
 
