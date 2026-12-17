@@ -507,6 +507,17 @@ class AppProvider extends ChangeNotifier {
     for (final v in purged) {
       await _deleteImageFileIfPresent(v.imagePath);
     }
+    if (purged.isNotEmpty && _settings.isSyncEnabled) {
+      unawaited(
+        SyncService.instance
+            .purgeDeletedVouchersOnServer(
+              serverUrl: _settings.syncServerUrl,
+              serverAccessKey: _settings.syncServerAccessKey,
+              vouchers: purged,
+            )
+            .catchError((_) {}),
+      );
+    }
 
     _vouchers = await DatabaseService.instance.getAllVouchers();
     _deletedVouchers = await DatabaseService.instance.getDeletedVouchers();
@@ -820,15 +831,27 @@ class AppProvider extends ChangeNotifier {
     _triggerBackgroundSyncIfEnabled();
   }
 
-  /// Șterge definitiv un bon din coșul de gunoi împreună cu imaginea de pe disc.
+  /// Șterge definitiv un bon din coșul de gunoi împreună cu imaginea de pe disc
+  /// și eliberează blob-ul + datele bonului de pe server (dacă sync-ul este activ).
   Future<void> permanentlyDeleteVoucher(SgrVoucher voucher) async {
     await NotificationService.instance.cancelForVoucher(voucher.id);
     await DatabaseService.instance.deleteVoucher(voucher.id);
     await _deleteImageFileIfPresent(voucher.imagePath);
     await reloadData();
+    if (_settings.isSyncEnabled) {
+      unawaited(
+        SyncService.instance
+            .purgeDeletedVouchersOnServer(
+              serverUrl: _settings.syncServerUrl,
+              serverAccessKey: _settings.syncServerAccessKey,
+              vouchers: [voucher],
+            )
+            .catchError((_) {}),
+      );
+    }
   }
 
-  /// Golește complet coșul de gunoi ("Șterse recent").
+  /// Golește complet coșul de gunoi ("Șterse recent") și curăță imaginile/datele de pe server.
   Future<int> emptyTrash() async {
     final targets = [..._deletedVouchers];
     for (final voucher in targets) {
@@ -838,6 +861,17 @@ class AppProvider extends ChangeNotifier {
     }
     if (targets.isNotEmpty) {
       await reloadData();
+      if (_settings.isSyncEnabled) {
+        unawaited(
+          SyncService.instance
+              .purgeDeletedVouchersOnServer(
+                serverUrl: _settings.syncServerUrl,
+                serverAccessKey: _settings.syncServerAccessKey,
+                vouchers: targets,
+              )
+              .catchError((_) {}),
+        );
+      }
     }
     return targets.length;
   }

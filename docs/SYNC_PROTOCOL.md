@@ -60,7 +60,12 @@ Pentru sincronizare incrementală multi-device, pe `SgrVoucher` (migrare SQLite 
 - `updatedAt` (`DateTime` UTC, actualizat la orice editare, marcare folosit, mutare în coș sau restaurare);
 - `imageBlobId` (`String?` — UUID v4 stabil al imaginii asociate, pentru a evita re-upload-ul pozei când doar se marchează bonul ca folosit).
 
-**Notă:** Ștergerile se propagă natural folosind câmpul `deletedAt` deja existent (tombstone).
+**Notă — Ciclul de viață al ștergerilor (2 niveluri):**
+1. **Soft-delete („Șterse recent”, 7 zile):** se propagă prin câmpul `deletedAt` (`deleted: true` pe server), astfel încât și celelalte dispozitive mută bonul în coș fără a-l re-urca.
+2. **Ștergere definitivă (din *Șterse recent*, *Golește coșul* sau expirarea automată după 7 zile):**
+   - Clientul șterge imediat poza criptată de pe server prin `DELETE /v1/vault/blobs/{imageBlobId}` (eliberând cota de 50 MB).
+   - Clientul trimite un **tombstone golit de date sensibile** (`deleted: true`, `purged: true`, fără `barcodeValue`, fără `notes`, fără `rawOcrText` și cu `imageBlobId: null`).
+   - Celelalte dispozitive, la primirea unui item cu `purged: true`, elimină definitiv bonul și imaginea locală din SQLite/disc.
 
 ### 3.2 Fluxul de sincronizare (Pull → Merge → Push)
 

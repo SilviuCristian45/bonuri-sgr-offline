@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bonuri_sgr/models/app_settings_model.dart';
+import 'package:bonuri_sgr/models/sgr_voucher.dart';
 import 'package:bonuri_sgr/services/sync_crypto.dart';
+import 'package:bonuri_sgr/services/sync_service.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -86,6 +88,39 @@ void main() {
         ),
         throwsA(isA<SecretBoxAuthenticationError>()),
       );
+    });
+
+    test('buildScrubbedTombstoneJson elimină toate datele sensibile și marchează purged=true', () {
+      final now = DateTime.utc(2026, 12, 17, 13, 0);
+      final voucher = SgrVoucher(
+        id: '550e8400-e29b-41d4-a716-446655440000',
+        storeName: 'Lidl',
+        branchLocation: 'Militari',
+        amount: 16.50,
+        issueDate: DateTime(2026, 12, 16),
+        expiryDate: DateTime(2027, 12, 16),
+        barcodeValue: '201016502000000192436138',
+        barcodeType: 'code128',
+        imageBlobId: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
+        notes: 'Notiță privată',
+        rawOcrText: 'Text OCR privat',
+        createdAt: now,
+      );
+
+      final scrubbed = SyncService.buildScrubbedTombstoneJson(
+        voucher,
+        nowUtc: now,
+      );
+      expect(scrubbed['id'], voucher.id);
+      expect(scrubbed['purged'], isTrue);
+      expect(scrubbed['storeName'], '');
+      expect(scrubbed['branchLocation'], isNull);
+      expect(scrubbed['amount'], 0.0);
+      expect(scrubbed['barcodeValue'], '');
+      expect(scrubbed['imageBlobId'], isNull);
+      expect(scrubbed['notes'], isNull);
+      expect(scrubbed['rawOcrText'], '');
+      expect(scrubbed['deletedAt'], now.toIso8601String());
     });
   });
 }

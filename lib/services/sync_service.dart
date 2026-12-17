@@ -304,6 +304,27 @@ class SyncService {
           );
           final jsonMap =
               jsonDecode(utf8.decode(clearBytes)) as Map<String, dynamic>;
+          final isPurged = jsonMap['purged'] == true;
+
+          // Dacă alt dispozitiv a șters definitiv bonul din coș (scrubbed tombstone),
+          // îl eliminăm complet și local (împreună cu imaginea lui).
+          if (isPurged) {
+            if (local != null) {
+              await DatabaseService.instance.deleteVoucher(id);
+              if (local.imagePath != null && local.imagePath!.isNotEmpty) {
+                final f = File(local.imagePath!);
+                if (await f.exists()) {
+                  try {
+                    await f.delete();
+                  } catch (_) {}
+                }
+              }
+              localById.remove(id);
+              pulledCount++;
+            }
+            continue;
+          }
+
           final remoteBlobId = jsonMap['imageBlobId'] as String?;
 
           var resolvedImagePath = local?.imagePath;
@@ -446,6 +467,109 @@ class SyncService {
       }
     }
     await clearSyncSecret();
+  }
+
+  /// Construiește un tombstone golit de date sensibile (fără cod de bare, notițe, OCR sau blob)
+  /// folosit la ștergerea definitivă din „Șterse recent” / „Golește coșul”.
+  static Map<String, dynamic> buildScrubbedTombstoneJson(
+    SgrVoucher voucher, {
+    DateTime? nowUtc,
+  }) {
+    final ts = (nowUtc ?? DateTime.now().toUtc()).toIso8601String();
+    return {
+      'id': voucher.id,
+      'storeName': '',
+      'branchLocation': null,
+      'amount': 0.0,
+      'issueDate': voucher.issueDate.toIso8601String(),
+      'expiryDate': voucher.expiryDate.toIso8601String(),
+      'barcodeValue': '',
+      'barcodeType': 'code128',
+      'imageBlobId': null,
+      'notes': null,
+      'isUsed': false,
+      'usedAt': null,
+      'deletedAt': ts,
+      'rawOcrText': '',
+      'createdAt': voucher.createdAt.toIso8601String(),
+      'updatedAt': ts,
+      'purged': true,
+    };
+  }
+
+  /// Șterge imaginile criptate de pe server (`DELETE /v1/vault/blobs/{blobId}`) și trimite
+  /// un tombstone golit de conținut (`deleted: true`, `purged: true`) pentru bonurile șterse definitiv.
+  Future<void> purgeDeletedVouchersOnServer({
+    required String serverUrl,
+    String? serverAccessKey,
+    required List<SgrVoucher> vouchers,
+  }) async {
+    if (vouchers.isEmpty) return;
+    final secret = await loadSyncSecret();
+    if (secret == null) return;
+
+    final base = normalizeServerUrl(serverUrl);
+    if (base.isEmpty) return;
+    final keys = await SyncCrypto.deriveKeys(secret);
+    final headers = _headers(keys, serverAccessKey: serverAccessKey);
+
+    final nowUtc = DateTime.now().toUtc();
+    final nowMs = nowUtc.millisecondsSinceEpoch;
+    final items = <Map<String, dynamic>>[];
+
+    for (final v in vouchers) {
+      // 1. Eliberăm spațiul ocupat de poza criptată pe server (dacă există).
+      final blobId = v.imageBlobId?.trim() ?? '';
+      if (blobId.isNotEmpty) {
+        try {
+          await http
+              .delete(
+                Uri.parse('$base/v1/vault/blobs/$blobId'),
+                headers: headers,
+              )
+              .timeout(_requestTimeout);
+        } catch (_) {
+          // Best-effort: nu blocăm curățarea locală dacă telefonul e offline.
+        }
+      }
+
+      // 2. Pregătim tombstone-ul golit de date sensibile pentru propagare pe celelalte dispozitive.
+      final scrubbed = buildScrubbedTombstoneJson(v, nowUtc: nowUtc);
+      final clearPayload = Uint8List.fromList(utf8.encode(jsonEncode(scrubbed)));
+      final encPayload = await SyncCrypto.encryptBytes(
+        plaintext: clearPayload,
+        encryptionKey: keys.encryptionKey,
+        vaultId: keys.vaultId,
+        itemId: v.id,
+      );
+      items.add({
+        'id': v.id,
+        'updatedAtMs': nowMs,
+        'deleted': true,
+        'payloadB64': base64Encode(encPayload),
+      });
+    }
+
+    const batchSize = 100;
+    for (var i = 0; i < items.length; i += batchSize) {
+      final chunk = items.sublist(
+        i,
+        (i + batchSize < items.length) ? i + batchSize : items.length,
+      );
+      try {
+        await http
+            .post(
+              Uri.parse('$base/v1/vault/changes'),
+              headers: _headers(
+                keys,
+                serverAccessKey: serverAccessKey,
+                contentType: 'application/json',
+              ),
+              body: jsonEncode({'items': chunk}),
+            )
+            .timeout(_requestTimeout);
+      } catch (_) {}
+    }
   }
 
   Future<bool> _uploadEncryptedBlob({
