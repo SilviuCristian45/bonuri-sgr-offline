@@ -17,7 +17,7 @@ class DatabaseService {
   static final DatabaseService instance = DatabaseService._();
 
   static const _dbName = 'bonuri_sgr.db';
-  static const _dbVersion = 2;
+  static const _dbVersion = 3;
   static const _vouchersTable = 'vouchers';
   static const _customStoresTable = 'custom_stores';
 
@@ -53,7 +53,9 @@ class DatabaseService {
         usedAt TEXT,
         deletedAt TEXT,
         rawOcrText TEXT NOT NULL DEFAULT '',
-        createdAt TEXT NOT NULL
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT,
+        imageBlobId TEXT
       )
     ''');
 
@@ -79,6 +81,17 @@ class DatabaseService {
       );
       await db.execute(
         'ALTER TABLE $_vouchersTable ADD COLUMN deletedAt TEXT',
+      );
+    }
+    if (oldVersion < 3) {
+      await db.execute(
+        'ALTER TABLE $_vouchersTable ADD COLUMN updatedAt TEXT',
+      );
+      await db.execute(
+        'ALTER TABLE $_vouchersTable ADD COLUMN imageBlobId TEXT',
+      );
+      await db.execute(
+        'UPDATE $_vouchersTable SET updatedAt = createdAt WHERE updatedAt IS NULL',
       );
     }
   }
@@ -108,9 +121,13 @@ class DatabaseService {
   /// Marchează bonul ca șters temporar (soft-delete); imaginea de pe disc se păstrează până la purjare.
   Future<void> softDeleteVoucher(String id, DateTime deletedAt) async {
     final db = await database;
+    final iso = deletedAt.toUtc().toIso8601String();
     await db.update(
       _vouchersTable,
-      {'deletedAt': deletedAt.toIso8601String()},
+      {
+        'deletedAt': iso,
+        'updatedAt': iso,
+      },
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -121,7 +138,10 @@ class DatabaseService {
     final db = await database;
     await db.update(
       _vouchersTable,
-      {'deletedAt': null},
+      {
+        'deletedAt': null,
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      },
       where: 'id = ?',
       whereArgs: [id],
     );

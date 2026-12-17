@@ -7,6 +7,7 @@ import '../services/auth_service.dart';
 import '../services/backup_service.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
+import 'sync_settings_screen.dart';
 import 'terms_screen.dart';
 import 'trash_screen.dart';
 
@@ -467,6 +468,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
               ],
+            ),
+          ),
+
+          const _SectionHeader('SINCRONIZARE (OPȚIONAL)'),
+          Card(
+            child: ListTile(
+              leading: Icon(
+                s.isSyncEnabled
+                    ? Icons.cloud_done_outlined
+                    : Icons.cloud_off_outlined,
+                color: s.isSyncEnabled ? p.accent : p.textSecondary,
+              ),
+              title: const Text('Sincronizare criptată (E2EE)'),
+              subtitle: Text(
+                s.isSyncEnabled
+                    ? 'Activă · ${s.syncServerUrl.replaceFirst('https://', '')}'
+                    : 'Dezactivată implicit (100% offline) · opțional bonuri.duckdns.org',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SyncSettingsScreen(),
+                  ),
+                );
+              },
             ),
           ),
 

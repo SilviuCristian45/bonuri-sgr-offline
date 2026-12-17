@@ -6,14 +6,14 @@ Aplicația mobilă **Bonuri Garanție** respectă pe deplin confidențialitatea 
 
 ---
 
-## 1. Funcționare 100% offline — Nicio colectare de date
+## 1. Funcționare offline implicit & Sincronizare opțională E2EE (Zero-Knowledge)
 
-**Bonuri Garanție** funcționează integral local, direct pe dispozitivul tău (offline-first):
+**Bonuri Garanție** funcționează **implicit 100% offline**, direct pe dispozitivul tău (sincronizarea este **dezactivată implicit**):
 
-- **Nu colectăm** date personale, date de identificare, locație, telemetrie sau statistici de utilizare.
-- **Nu transmitem** și **nu stocăm** bonuri, fotografii, coduri de bare sau orice alte informații pe servere externe sau în servicii cloud.
+- **Nu colectăm** date personale (email, nume, telefon), locație, telemetrie, analytics sau statistici de utilizare.
 - **Nu vindem** și **nu partajăm** date cu terți și nu integrăm SDK-uri de publicitate sau tracking.
-- Nu necesită crearea unui cont de utilizator și nu necesită conexiune la internet pentru a funcționa.
+- **Nu necesită** crearea unui cont de utilizator și funcționează complet fără conexiune la internet.
+- **Sincronizare opțională (opt-in):** Doar dacă activezi explicit sincronizarea din *Setări → Sincronizare (opțional)*, aplicația se conectează la serverul ales (implicit `https://bonuri.duckdns.org` sau propria ta instanță self-hosted) folosind o cheie privată generată pe telefon. Toate bonurile și pozele sunt criptate end-to-end pe dispozitiv (**AES-256-GCM**) înainte de transmitere — serverul primește doar un identificator anonim (hash) și date criptate pe care nu le poate decripta. Poți dezactiva sincronizarea sau poți **șterge definitiv** toate datele de pe server oricând, cu un singur tap din *Setări*.
 
 Toate informațiile introduse sau scanate (baza de date SQLite, imaginile bonurilor și preferințele aplicației) rămân stocate exclusiv în memoria internă privată a dispozitivului tău și pot fi șterse oricând prin ștergerea bonurilor sau dezinstalarea aplicației.
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +11,7 @@ import '../services/database_service.dart';
 import '../services/home_widget_service.dart';
 import '../services/notification_service.dart';
 import '../services/sgr_receipt_parser.dart';
+import '../services/sync_service.dart';
 
 /// Filtrul principal de stare din `HomeScreen` (SegmentedButton).
 enum VoucherStatusFilter {
@@ -70,12 +72,18 @@ class AppProvider extends ChangeNotifier {
   static const _kGroupByStore = 'group_by_store';
   static const _kLastBackupAt = 'last_backup_at';
   static const _kVouchersSinceBackup = 'vouchers_added_since_backup';
+  static const _kSyncEnabled = 'is_sync_enabled';
+  static const _kSyncServerUrl = 'sync_server_url';
+  static const _kSyncServerAccessKey = 'sync_server_access_key';
+  static const _kLastSyncAt = 'last_sync_at';
+  static const _kLastServerSeq = 'last_server_seq';
 
   List<SgrVoucher> _vouchers = [];
   List<SgrVoucher> _deletedVouchers = [];
   List<String> _customStores = [];
   AppSettingsModel _settings = const AppSettingsModel();
   bool _isLoading = true;
+  bool _isSyncing = false;
 
   VoucherStatusFilter _statusFilter = VoucherStatusFilter.active;
   String? _selectedStore;
@@ -102,6 +110,7 @@ class AppProvider extends ChangeNotifier {
   }
   AppSettingsModel get settings => _settings;
   bool get isLoading => _isLoading;
+  bool get isSyncing => _isSyncing;
 
   VoucherStatusFilter get statusFilter => _statusFilter;
   String? get selectedStore => _selectedStore;
@@ -516,6 +525,7 @@ class AppProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final themeIdx = prefs.getInt(_kThemeMode) ?? ThemeMode.system.index;
     final lastBackupRaw = prefs.getString(_kLastBackupAt);
+    final lastSyncRaw = prefs.getString(_kLastSyncAt);
     _settings = AppSettingsModel(
       isAppLockEnabled: prefs.getBool(_kAppLockEnabled) ?? true,
       lockTimeoutSeconds: prefs.getInt(_kLockTimeout) ?? 30,
@@ -531,6 +541,12 @@ class AppProvider extends ChangeNotifier {
       lastBackupAt:
           lastBackupRaw != null ? DateTime.tryParse(lastBackupRaw) : null,
       vouchersAddedSinceBackup: prefs.getInt(_kVouchersSinceBackup) ?? 0,
+      isSyncEnabled: prefs.getBool(_kSyncEnabled) ?? false,
+      syncServerUrl: prefs.getString(_kSyncServerUrl) ??
+          AppSettingsModel.defaultSyncServerUrl,
+      syncServerAccessKey: prefs.getString(_kSyncServerAccessKey),
+      lastSyncAt: lastSyncRaw != null ? DateTime.tryParse(lastSyncRaw) : null,
+      lastServerSeq: prefs.getInt(_kLastServerSeq) ?? 0,
     );
   }
 
@@ -578,10 +594,118 @@ class AppProvider extends ChangeNotifier {
       await prefs.remove(_kLastBackupAt);
     }
     await prefs.setInt(_kVouchersSinceBackup, updated.vouchersAddedSinceBackup);
+    await prefs.setBool(_kSyncEnabled, updated.isSyncEnabled);
+    await prefs.setString(_kSyncServerUrl, updated.syncServerUrl);
+    if (updated.syncServerAccessKey != null &&
+        updated.syncServerAccessKey!.trim().isNotEmpty) {
+      await prefs.setString(
+        _kSyncServerAccessKey,
+        updated.syncServerAccessKey!.trim(),
+      );
+    } else {
+      await prefs.remove(_kSyncServerAccessKey);
+    }
+    if (updated.lastSyncAt != null) {
+      await prefs.setString(
+        _kLastSyncAt,
+        updated.lastSyncAt!.toIso8601String(),
+      );
+    } else {
+      await prefs.remove(_kLastSyncAt);
+    }
+    await prefs.setInt(_kLastServerSeq, updated.lastServerSeq);
 
     if (rescheduleNotifications) {
       await NotificationService.instance.rescheduleAll(_vouchers, _settings);
     }
+  }
+
+  /// Activează sincronizarea opțională E2EE cu un secret 256-bit (nou sau importat)
+  /// și rulează imediat prima sincronizare.
+  Future<SyncRunResult> enableSync({
+    required String serverUrl,
+    String? serverAccessKey,
+    required Uint8List syncSecret,
+  }) async {
+    final normalizedUrl = SyncService.normalizeServerUrl(serverUrl);
+    await SyncService.instance.createOrConnectVault(
+      serverUrl: normalizedUrl,
+      serverAccessKey: serverAccessKey,
+      syncSecret: syncSecret,
+    );
+
+    await updateSettings(
+      _settings.copyWith(
+        isSyncEnabled: true,
+        syncServerUrl: normalizedUrl,
+        syncServerAccessKey: serverAccessKey,
+        clearSyncServerAccessKey:
+            serverAccessKey == null || serverAccessKey.trim().isEmpty,
+        lastServerSeq: 0,
+      ),
+    );
+
+    return runSyncNow();
+  }
+
+  /// Dezactivează sincronizarea (aplicația revine 100% offline). Datele locale rămân intacte.
+  Future<void> disableSync({bool clearLocalKey = false}) async {
+    if (clearLocalKey) {
+      await SyncService.instance.clearSyncSecret();
+    }
+    await updateSettings(
+      _settings.copyWith(
+        isSyncEnabled: false,
+        lastServerSeq: 0,
+        clearLastSyncAt: true,
+      ),
+    );
+  }
+
+  /// Rulează sincronizarea E2EE cu serverul configurat.
+  Future<SyncRunResult> runSyncNow() async {
+    if (_isSyncing) {
+      throw const SyncException('O sincronizare este deja în curs.');
+    }
+    _isSyncing = true;
+    notifyListeners();
+    try {
+      final res = await SyncService.instance.syncNow(
+        serverUrl: _settings.syncServerUrl,
+        serverAccessKey: _settings.syncServerAccessKey,
+        lastServerSeq: _settings.lastServerSeq,
+      );
+      await updateSettings(
+        _settings.copyWith(
+          lastSyncAt: DateTime.now(),
+          lastServerSeq: res.latestSeq,
+        ),
+      );
+      await reloadData();
+      await NotificationService.instance.rescheduleAll(_vouchers, _settings);
+      return res;
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  /// Șterge definitiv toate datele criptate de pe server și dezactivează sincronizarea.
+  Future<void> deleteRemoteSyncVault() async {
+    await SyncService.instance.deleteRemoteVault(
+      serverUrl: _settings.syncServerUrl,
+      serverAccessKey: _settings.syncServerAccessKey,
+    );
+    await disableSync(clearLocalKey: true);
+  }
+
+  void _triggerBackgroundSyncIfEnabled() {
+    if (!_settings.isSyncEnabled || _isSyncing) return;
+    unawaited(runSyncNow().catchError((_) => const SyncRunResult(
+          pulledCount: 0,
+          pushedCount: 0,
+          latestSeq: 0,
+        )));
   }
 
   void setStatusFilter(VoucherStatusFilter filter) {
@@ -633,27 +757,31 @@ class AppProvider extends ChangeNotifier {
   /// Salvează un bon nou în SQLite, îi programează notificările, incrementează
   /// contorul de backup și reîncarcă starea (inclusiv widget-ul Android).
   Future<void> addVoucher(SgrVoucher voucher) async {
-    await DatabaseService.instance.insertVoucher(voucher);
-    await _ensureCustomStoreSaved(voucher.storeName);
-    await NotificationService.instance.scheduleForVoucher(voucher, _settings);
+    final stamped = voucher.copyWith(updatedAt: DateTime.now().toUtc());
+    await DatabaseService.instance.insertVoucher(stamped);
+    await _ensureCustomStoreSaved(stamped.storeName);
+    await NotificationService.instance.scheduleForVoucher(stamped, _settings);
     await updateSettings(
       _settings.copyWith(
         vouchersAddedSinceBackup: _settings.vouchersAddedSinceBackup + 1,
       ),
     );
     await reloadData();
+    _triggerBackgroundSyncIfEnabled();
   }
 
   /// Actualizează un bon existent în SQLite și reprogramează sau anulează notificările.
   Future<void> updateVoucher(SgrVoucher voucher) async {
-    await DatabaseService.instance.updateVoucher(voucher);
-    await _ensureCustomStoreSaved(voucher.storeName);
-    if (voucher.isUsed || voucher.isExpired) {
-      await NotificationService.instance.cancelForVoucher(voucher.id);
+    final stamped = voucher.copyWith(updatedAt: DateTime.now().toUtc());
+    await DatabaseService.instance.updateVoucher(stamped);
+    await _ensureCustomStoreSaved(stamped.storeName);
+    if (stamped.isUsed || stamped.isExpired) {
+      await NotificationService.instance.cancelForVoucher(stamped.id);
     } else {
-      await NotificationService.instance.scheduleForVoucher(voucher, _settings);
+      await NotificationService.instance.scheduleForVoucher(stamped, _settings);
     }
     await reloadData();
+    _triggerBackgroundSyncIfEnabled();
   }
 
   /// Marchează un bon ca folosit (setând `usedAt`) sau îl reactivează.
@@ -662,6 +790,7 @@ class AppProvider extends ChangeNotifier {
       isUsed: used,
       usedAt: used ? DateTime.now() : null,
       clearUsedAt: !used,
+      updatedAt: DateTime.now().toUtc(),
     );
     await updateVoucher(updated);
   }
@@ -674,6 +803,7 @@ class AppProvider extends ChangeNotifier {
       DateTime.now(),
     );
     await reloadData();
+    _triggerBackgroundSyncIfEnabled();
   }
 
   /// Restaurează un bon din coșul de gunoi ("Șterse recent").
@@ -687,6 +817,7 @@ class AppProvider extends ChangeNotifier {
       );
     }
     await reloadData();
+    _triggerBackgroundSyncIfEnabled();
   }
 
   /// Șterge definitiv un bon din coșul de gunoi împreună cu imaginea de pe disc.

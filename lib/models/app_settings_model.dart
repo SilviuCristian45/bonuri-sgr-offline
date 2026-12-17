@@ -21,7 +21,15 @@ class AppSettingsModel {
     this.groupByStore = false,
     this.lastBackupAt,
     this.vouchersAddedSinceBackup = 0,
+    this.isSyncEnabled = false,
+    this.syncServerUrl = defaultSyncServerUrl,
+    this.syncServerAccessKey,
+    this.lastSyncAt,
+    this.lastServerSeq = 0,
   });
+
+  /// Serverul public opțional implicit (dezactivat by default — opt-in).
+  static const String defaultSyncServerUrl = 'https://bonuri.duckdns.org';
 
   /// Activează/dezactivează blocarea aplicației la pornire și la revenirea din background.
   final bool isAppLockEnabled;
@@ -63,6 +71,21 @@ class AppSettingsModel {
   /// Contor de bonuri adăugate de la ultimul backup (declanșează reminder la >= 10 bonuri).
   final int vouchersAddedSinceBackup;
 
+  /// Activează/dezactivează sincronizarea opțională E2EE (implicit `false` — 100% offline).
+  final bool isSyncEnabled;
+
+  /// URL-ul serverului de sincronizare (implicit `https://bonuri.duckdns.org` sau server propriu).
+  final String syncServerUrl;
+
+  /// Cheie opțională `X-Server-Key` pentru instanțe self-hosted private.
+  final String? syncServerAccessKey;
+
+  /// Data și ora ultimei sincronizări E2EE reușite.
+  final DateTime? lastSyncAt;
+
+  /// Ultima secvență (`seq`) confirmată de serverul de sincronizare.
+  final int lastServerSeq;
+
   /// Lista pragurilor active de notificare (în zile înainte de expirare), ex. `[30, 7, 1]`.
   ///
   /// Notă: Dacă adaugi praguri noi aici, adaugă-le și în `NotificationService.cancelForVoucher`.
@@ -89,6 +112,13 @@ class AppSettingsModel {
     DateTime? lastBackupAt,
     bool clearLastBackupAt = false,
     int? vouchersAddedSinceBackup,
+    bool? isSyncEnabled,
+    String? syncServerUrl,
+    String? syncServerAccessKey,
+    bool clearSyncServerAccessKey = false,
+    DateTime? lastSyncAt,
+    bool clearLastSyncAt = false,
+    int? lastServerSeq,
   }) {
     return AppSettingsModel(
       isAppLockEnabled: isAppLockEnabled ?? this.isAppLockEnabled,
@@ -106,6 +136,13 @@ class AppSettingsModel {
           clearLastBackupAt ? null : (lastBackupAt ?? this.lastBackupAt),
       vouchersAddedSinceBackup:
           vouchersAddedSinceBackup ?? this.vouchersAddedSinceBackup,
+      isSyncEnabled: isSyncEnabled ?? this.isSyncEnabled,
+      syncServerUrl: syncServerUrl ?? this.syncServerUrl,
+      syncServerAccessKey: clearSyncServerAccessKey
+          ? null
+          : (syncServerAccessKey ?? this.syncServerAccessKey),
+      lastSyncAt: clearLastSyncAt ? null : (lastSyncAt ?? this.lastSyncAt),
+      lastServerSeq: lastServerSeq ?? this.lastServerSeq,
     );
   }
 }

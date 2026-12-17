@@ -110,9 +110,9 @@ class _FirstLaunchTermsScreen extends StatelessWidget {
                             Divider(color: p.border, height: 1),
                             const _ConsentRow(
                               icon: Icons.lock_outline_rounded,
-                              title: '100% local și privat (Offline)',
+                              title: 'Offline implicit • Sync E2EE opțional',
                               subtitle:
-                                  'Toate bonurile, pozele și scanările OCR rămân exclusiv pe telefonul tău, fără conturi sau servere externe.',
+                                  'Implicit, toate bonurile, pozele și scanările OCR rămân 100% pe telefon. Opțional, poți activa din Setări sincronizarea criptată end-to-end (ex. bonuri.duckdns.org sau server propriu).',
                             ),
                           ],
                         ),
@@ -302,12 +302,15 @@ class TermsScreen extends StatelessWidget {
           ),
           const _TermsCard(
             icon: Icons.lock_outline_rounded,
-            title: '4. Confidențialitate 100% locală (Offline-First)',
+            title: '4. Confidențialitate locală & Sincronizare opțională E2EE',
             body:
-                'Aplicația funcționează integral offline, fără servere, fără conturi și fără servicii cloud. '
-                'Toate datele — bonurile, codurile de bare, fotografiile și setările — rămân stocate exclusiv '
-                'pe dispozitivul tău. Recunoașterea textului (OCR) și citirea codurilor de bare se execută '
-                '100% local pe telefon.',
+                'Implicit, sincronizarea este DEZACTIVATĂ, iar aplicația funcționează 100% offline, fără conturi '
+                'și fără a trimite date pe internet. Recunoașterea textului (OCR) și citirea codurilor de bare '
+                'se execută exclusiv local pe telefon.\n\n'
+                'Opțional, dacă alegi explicit să activezi sincronizarea din Setări, poți folosi serverul '
+                'găzduit la bonuri.duckdns.org (sau propria ta instanță self-hosted). Datele și imaginile sunt '
+                'criptate end-to-end pe telefon (AES-256-GCM) cu cheia ta privată înainte de a fi trimise — '
+                'serverul stochează doar date criptate pe care nu le poate citi și le poți șterge definitiv oricând din Setări.',
           ),
           const _TermsCard(
             icon: Icons.gavel_outlined,

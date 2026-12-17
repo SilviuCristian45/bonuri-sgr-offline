@@ -38,6 +38,8 @@ class SgrVoucher {
     this.deletedAt,
     this.rawOcrText = '',
     required this.createdAt,
+    this.updatedAt,
+    this.imageBlobId,
   });
 
   final String id;
@@ -55,6 +57,11 @@ class SgrVoucher {
   final DateTime? deletedAt;
   final String rawOcrText;
   final DateTime createdAt;
+  final DateTime? updatedAt;
+  final String? imageBlobId;
+
+  /// Timestamp-ul efectiv al ultimei modificări (folosit de Delta Sync LWW).
+  DateTime get effectiveUpdatedAt => updatedAt ?? createdAt;
 
   /// Numărul de zile cât un bon șters rămâne recuperabil în „Șterse recent”.
   static const int trashRetentionDays = 7;
@@ -152,6 +159,9 @@ class SgrVoucher {
     bool clearDeletedAt = false,
     String? rawOcrText,
     DateTime? createdAt,
+    DateTime? updatedAt,
+    String? imageBlobId,
+    bool clearImageBlobId = false,
   }) {
     return SgrVoucher(
       id: id ?? this.id,
@@ -171,6 +181,9 @@ class SgrVoucher {
       deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
       rawOcrText: rawOcrText ?? this.rawOcrText,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      imageBlobId:
+          clearImageBlobId ? null : (imageBlobId ?? this.imageBlobId),
     );
   }
 
@@ -192,11 +205,14 @@ class SgrVoucher {
       'deletedAt': deletedAt?.toIso8601String(),
       'rawOcrText': rawOcrText,
       'createdAt': createdAt.toIso8601String(),
+      'updatedAt': effectiveUpdatedAt.toIso8601String(),
+      'imageBlobId': imageBlobId,
     };
   }
 
   /// Reconstruiește un [SgrVoucher] dintr-un rând citit din SQLite (`vouchers`).
   factory SgrVoucher.fromMap(Map<String, dynamic> map) {
+    final created = DateTime.parse(map['createdAt'] as String);
     return SgrVoucher(
       id: map['id'] as String,
       storeName: map['storeName'] as String,
@@ -216,7 +232,68 @@ class SgrVoucher {
           ? DateTime.tryParse(map['deletedAt'] as String)
           : null,
       rawOcrText: (map['rawOcrText'] as String?) ?? '',
-      createdAt: DateTime.parse(map['createdAt'] as String),
+      createdAt: created,
+      updatedAt: map['updatedAt'] != null
+          ? DateTime.tryParse(map['updatedAt'] as String) ?? created
+          : created,
+      imageBlobId: map['imageBlobId'] as String?,
+    );
+  }
+
+  /// Serializează bonul pentru payload-ul JSON criptat E2EE al sincronizării.
+  Map<String, dynamic> toSyncJson() {
+    return {
+      'id': id,
+      'storeName': storeName,
+      'branchLocation': branchLocation,
+      'amount': amount,
+      'issueDate': issueDate.toIso8601String(),
+      'expiryDate': expiryDate.toIso8601String(),
+      'barcodeValue': barcodeValue,
+      'barcodeType': barcodeType,
+      'imageBlobId': imageBlobId,
+      'notes': notes,
+      'isUsed': isUsed,
+      'usedAt': usedAt?.toIso8601String(),
+      'deletedAt': deletedAt?.toIso8601String(),
+      'rawOcrText': rawOcrText,
+      'createdAt': createdAt.toIso8601String(),
+      'updatedAt': effectiveUpdatedAt.toIso8601String(),
+    };
+  }
+
+  /// Reconstruiește un [SgrVoucher] din payload-ul JSON decriptat primit prin E2EE Sync.
+  factory SgrVoucher.fromSyncJson(
+    Map<String, dynamic> json, {
+    String? resolvedImagePath,
+  }) {
+    final created = json['createdAt'] != null
+        ? DateTime.parse(json['createdAt'] as String)
+        : DateTime.now();
+    return SgrVoucher(
+      id: json['id'] as String,
+      storeName: json['storeName'] as String,
+      branchLocation: json['branchLocation'] as String?,
+      amount: (json['amount'] as num).toDouble(),
+      issueDate: DateTime.parse(json['issueDate'] as String),
+      expiryDate: DateTime.parse(json['expiryDate'] as String),
+      barcodeValue: (json['barcodeValue'] as String?) ?? '',
+      barcodeType: (json['barcodeType'] as String?) ?? 'code128',
+      imagePath: resolvedImagePath,
+      imageBlobId: json['imageBlobId'] as String?,
+      notes: json['notes'] as String?,
+      isUsed: (json['isUsed'] == true) || (json['isUsed'] == 1),
+      usedAt: json['usedAt'] != null
+          ? DateTime.tryParse(json['usedAt'] as String)
+          : null,
+      deletedAt: json['deletedAt'] != null
+          ? DateTime.tryParse(json['deletedAt'] as String)
+          : null,
+      rawOcrText: (json['rawOcrText'] as String?) ?? '',
+      createdAt: created,
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.tryParse(json['updatedAt'] as String) ?? created
+          : created,
     );
   }
 
