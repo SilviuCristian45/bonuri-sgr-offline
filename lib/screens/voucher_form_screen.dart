@@ -69,6 +69,13 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   bool _didSave = false;
   bool _usePackageCountInput = false;
 
+  // Marcaje roșii pentru câmpurile pe care OCR-ul nu le-a putut citi sigur din bon.
+  bool _warnStore = false;
+  bool _warnAmount = false;
+  bool _warnIssueDate = false;
+  bool _warnExpiryDate = false;
+  bool _warnBarcode = false;
+
   static const _quickAmountPresets = <double>[2.50, 5.00, 10.00, 15.00];
 
   static const _barcodeTypes = <String, String>{
@@ -127,6 +134,11 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
           : 'code128';
       _imagePath = widget.savedImagePath;
       _rawOcrText = parsed.rawOcrText;
+      _warnStore = !parsed.hasDetectedStore;
+      _warnAmount = !parsed.hasDetectedAmount;
+      _warnIssueDate = !parsed.hasDetectedIssueDate;
+      _warnExpiryDate = !parsed.hasDetectedExpiry;
+      _warnBarcode = !parsed.hasDetectedBarcode;
     } else {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
@@ -171,6 +183,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     setState(() {
       _amountController.text = next.toStringAsFixed(2);
       _packagesController.text = '${(next / 0.50).round()}';
+      _warnAmount = false;
     });
   }
 
@@ -178,6 +191,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     setState(() {
       _amountController.text = amount.toStringAsFixed(2);
       _packagesController.text = '${(amount / 0.50).round()}';
+      _warnAmount = false;
     });
   }
 
@@ -190,6 +204,7 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     final amount = (count * 0.50).clamp(0.50, 5000.0);
     setState(() {
       _amountController.text = amount.toStringAsFixed(2);
+      _warnAmount = false;
     });
   }
 
@@ -206,11 +221,13 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     setState(() {
       if (isIssue) {
         _issueDate = picked;
+        _warnIssueDate = false;
         if (_expiryDate.isBefore(_issueDate)) {
           _expiryDate = DateTime(picked.year + 1, picked.month, picked.day);
         }
       } else {
         _expiryDate = picked;
+        _warnExpiryDate = false;
       }
     });
   }
@@ -224,13 +241,51 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     final newDay = _issueDate.day > maxDay ? maxDay : _issueDate.day;
     setState(() {
       _expiryDate = DateTime(newYear, newMonth, newDay);
+      _warnExpiryDate = false;
     });
   }
 
   void _applyExpiryPresetDays(int days) {
     setState(() {
       _expiryDate = _issueDate.add(Duration(days: days));
+      _warnExpiryDate = false;
     });
+  }
+
+  List<String> get _activeWarningLabels {
+    final list = <String>[];
+    if (_warnStore) list.add('Magazin');
+    if (_warnAmount) list.add('Sumă');
+    if (_warnIssueDate) list.add('Dată emitere');
+    if (_warnExpiryDate) list.add('Dată expirare');
+    if (_warnBarcode) list.add('Cod de bare');
+    return list;
+  }
+
+  InputDecoration _decorateWithOcrWarning(
+    InputDecoration base, {
+    required bool warn,
+    required String warningText,
+    required AppPalette p,
+  }) {
+    if (!warn) return base;
+    final redBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: p.danger, width: 1.5),
+    );
+    return base.copyWith(
+      enabledBorder: redBorder,
+      focusedBorder: redBorder,
+      labelStyle: TextStyle(color: p.danger, fontWeight: FontWeight.w600),
+      floatingLabelStyle: TextStyle(color: p.danger, fontWeight: FontWeight.w600),
+      helperText: warningText,
+      helperStyle: TextStyle(
+        color: p.danger,
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
+      ),
+      helperMaxLines: 2,
+    );
   }
 
   Future<void> _save({bool scanNextAfterSave = false}) async {
@@ -380,6 +435,55 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
               ),
               const SizedBox(height: 16),
             ],
+            if (_activeWarningLabels.isNotEmpty) ...[
+              Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: p.dangerSoft,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: p.danger.withValues(alpha: 0.5),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: p.danger,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Verifică câmpurile marcate cu roșu',
+                            style: TextStyle(
+                              color: p.danger,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Nu au putut fi citite clar de pe bon: ${_activeWarningLabels.join(', ')}.',
+                            style: TextStyle(
+                              color: p.textPrimary,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             Autocomplete<String>(
               initialValue: TextEditingValue(text: _storeController.text),
               optionsBuilder: (textEditingValue) {
@@ -390,7 +494,10 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                 );
               },
               onSelected: (selection) {
-                setState(() => _storeController.text = selection);
+                setState(() {
+                  _storeController.text = selection;
+                  _warnStore = false;
+                });
               },
               fieldViewBuilder: (ctx, controller, focusNode, onSubmit) {
                 controller.addListener(() {
@@ -402,10 +509,23 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                   controller: controller,
                   focusNode: focusNode,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Magazin',
-                    hintText: 'ex. Supermarket, Magazin local',
-                    prefixIcon: Icon(Icons.storefront_outlined),
+                  onChanged: (val) {
+                    if (_warnStore && val.trim().isNotEmpty) {
+                      setState(() => _warnStore = false);
+                    }
+                  },
+                  decoration: _decorateWithOcrWarning(
+                    InputDecoration(
+                      labelText: 'Magazin',
+                      hintText: 'ex. Supermarket, Magazin local',
+                      prefixIcon: Icon(
+                        Icons.storefront_outlined,
+                        color: _warnStore ? p.danger : null,
+                      ),
+                    ),
+                    warn: _warnStore,
+                    warningText: 'Magazin necitit din bon — completează manual',
+                    p: p,
                   ),
                   validator: (val) {
                     if (val == null || val.trim().isEmpty) {
@@ -497,11 +617,19 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                             fontWeight: FontWeight.w600,
                             fontFeatures: AppTheme.tabularFigures,
                           ),
-                          decoration: const InputDecoration(
-                            labelText: 'Sumă (RON)',
-                            hintText: 'ex. 3.50',
-                            prefixIcon: Icon(Icons.payments_outlined),
-                            suffixText: 'RON',
+                          decoration: _decorateWithOcrWarning(
+                            InputDecoration(
+                              labelText: 'Sumă (RON)',
+                              hintText: 'ex. 3.50',
+                              prefixIcon: Icon(
+                                Icons.payments_outlined,
+                                color: _warnAmount ? p.danger : null,
+                              ),
+                              suffixText: 'RON',
+                            ),
+                            warn: _warnAmount,
+                            warningText: 'Sumă necitită din bon — completează',
+                            p: p,
                           ),
                           onChanged: (val) {
                             final parsed =
@@ -509,6 +637,9 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                             if (parsed != null && parsed > 0) {
                               _packagesController.text =
                                   '${(parsed / 0.50).round()}';
+                              if (_warnAmount) {
+                                setState(() => _warnAmount = false);
+                              }
                             }
                           },
                           validator: (val) {
@@ -599,11 +730,14 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
             ),
             const SizedBox(height: 14),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: _DateTile(
                     label: 'Dată emitere',
                     value: dateFmt.format(_issueDate),
+                    hasWarning: _warnIssueDate,
+                    warningText: 'Necitită (pusă data de azi)',
                     onTap: () => _pickDate(isIssue: true),
                   ),
                 ),
@@ -612,6 +746,8 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                   child: _DateTile(
                     label: 'Dată expirare',
                     value: dateFmt.format(_expiryDate),
+                    hasWarning: _warnExpiryDate,
+                    warningText: 'Necitită (implicit +12 luni)',
                     onTap: () => _pickDate(isIssue: false),
                   ),
                 ),
@@ -641,10 +777,24 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
               style: const TextStyle(
                 fontFeatures: AppTheme.tabularFigures,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Cod de bare',
-                hintText: 'Valoare numerică sau alfanumerică',
-                prefixIcon: Icon(Icons.qr_code_rounded),
+              onChanged: (val) {
+                if (_warnBarcode && val.trim().isNotEmpty) {
+                  setState(() => _warnBarcode = false);
+                }
+              },
+              decoration: _decorateWithOcrWarning(
+                InputDecoration(
+                  labelText: 'Cod de bare',
+                  hintText: 'Valoare numerică sau alfanumerică',
+                  prefixIcon: Icon(
+                    Icons.qr_code_rounded,
+                    color: _warnBarcode ? p.danger : null,
+                  ),
+                ),
+                warn: _warnBarcode,
+                warningText:
+                    'Cod de bare necitit — verifică poza sau introdu manual',
+                p: p,
               ),
             ),
             const SizedBox(height: 14),
@@ -803,27 +953,53 @@ class _DateTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onTap,
+    this.hasWarning = false,
+    this.warningText,
   });
 
   final String label;
   final String value;
   final VoidCallback onTap;
+  final bool hasWarning;
+  final String? warningText;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final redBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: p.danger, width: 1.5),
+    );
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          suffixIcon: const Icon(Icons.calendar_today_outlined, size: 17),
+          labelStyle: hasWarning
+              ? TextStyle(color: p.danger, fontWeight: FontWeight.w600)
+              : null,
+          enabledBorder: hasWarning ? redBorder : null,
+          focusedBorder: hasWarning ? redBorder : null,
+          helperText: hasWarning ? warningText : null,
+          helperStyle: hasWarning
+              ? TextStyle(
+                  color: p.danger,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                )
+              : null,
+          helperMaxLines: 2,
+          suffixIcon: Icon(
+            Icons.calendar_today_outlined,
+            size: 17,
+            color: hasWarning ? p.danger : null,
+          ),
         ),
         child: Text(
           value,
           style: TextStyle(
-            color: p.textPrimary,
+            color: hasWarning ? p.danger : p.textPrimary,
             fontSize: 15,
             fontWeight: FontWeight.w600,
             fontFeatures: AppTheme.tabularFigures,

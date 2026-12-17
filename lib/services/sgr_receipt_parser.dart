@@ -13,6 +13,11 @@ class ParsedSgrReceipt {
     required this.barcodeType,
     required this.rawOcrText,
     this.isLikelyReceipt = true,
+    this.hasDetectedStore = true,
+    this.hasDetectedAmount = true,
+    this.hasDetectedIssueDate = true,
+    this.hasDetectedExpiry = true,
+    this.hasDetectedBarcode = true,
   });
 
   final String storeName;
@@ -24,6 +29,20 @@ class ParsedSgrReceipt {
   final String barcodeType;
   final String rawOcrText;
   final bool isLikelyReceipt;
+
+  /// Indică pentru fiecare câmp dacă a fost citit efectiv din bon (vs. lipsă / fallback).
+  final bool hasDetectedStore;
+  final bool hasDetectedAmount;
+  final bool hasDetectedIssueDate;
+  final bool hasDetectedExpiry;
+  final bool hasDetectedBarcode;
+
+  bool get hasMissingFields =>
+      !hasDetectedStore ||
+      !hasDetectedAmount ||
+      !hasDetectedIssueDate ||
+      !hasDetectedExpiry ||
+      !hasDetectedBarcode;
 }
 
 /// Parser pur Dart (fără dependențe native, ușor de testat unitar) pentru bonuri SGR din România.
@@ -189,8 +208,11 @@ class SgrReceiptParser {
       customStores: customStores,
     );
     final amount = detectAmount(normalized);
-    final issueDate = detectIssueDate(normalized, fallback: now);
-    final expiryDate = detectExpiryDate(normalized, issueDate);
+    final explicitIssueDate = _detectExplicitIssueDate(normalized);
+    final today = DateTime(now.year, now.month, now.day);
+    final issueDate = explicitIssueDate ?? today;
+    final expiryResult = _detectExpiryDateWithFlag(normalized, issueDate);
+    final expiryDate = expiryResult.$1;
 
     final barcodeValue = (scannedBarcodeValue != null &&
             scannedBarcodeValue.trim().isNotEmpty)
@@ -206,8 +228,11 @@ class SgrReceiptParser {
       isKnownStore: storeResult.$2,
       amount: amount,
       barcodeValue: barcodeValue,
-      hasExplicitDate: _extractFirstDate(normalized) != null,
+      hasExplicitDate: explicitIssueDate != null || _extractFirstDate(normalized) != null,
     );
+
+    final hasDetectedStore =
+        storeResult.$1.trim().isNotEmpty && storeResult.$1 != 'Magazin necunoscut';
 
     return ParsedSgrReceipt(
       storeName: storeResult.$1,
@@ -219,6 +244,11 @@ class SgrReceiptParser {
       barcodeType: barcodeType,
       rawOcrText: ocrText,
       isLikelyReceipt: isLikely,
+      hasDetectedStore: hasDetectedStore,
+      hasDetectedAmount: amount != null,
+      hasDetectedIssueDate: explicitIssueDate != null,
+      hasDetectedExpiry: expiryResult.$2,
+      hasDetectedBarcode: barcodeValue.isNotEmpty,
     );
   }
 
@@ -398,21 +428,29 @@ class SgrReceiptParser {
     return candidates.first.value;
   }
 
+  static DateTime? _detectExplicitIssueDate(String normalizedText) {
+    // Ignoră datele aflate explicit după "valabil pana la" / "expira"
+    final filteredText = _stripExpiryDateClauses(normalizedText);
+    return _extractFirstDate(filteredText) ?? _extractFirstDate(normalizedText);
+  }
+
   /// Detectează data emiterii în formatele Tomra / RVM X Proline / standard RO.
   static DateTime detectIssueDate(String normalizedText, {DateTime? fallback}) {
     final now = fallback ?? DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-
-    // Ignoră datele aflate explicit după "valabil pana la" / "expira"
-    final filteredText = _stripExpiryDateClauses(normalizedText);
-
-    final detected = _extractFirstDate(filteredText) ?? _extractFirstDate(normalizedText);
-    return detected ?? today;
+    return _detectExplicitIssueDate(normalizedText) ?? today;
   }
 
   /// Detectează data expirării (explicită sau din durata "12 luni", "1 an", "6 luni", "30 zile").
   /// Default: +12 luni de la data emiterii.
   static DateTime detectExpiryDate(String normalizedText, DateTime issueDate) {
+    return _detectExpiryDateWithFlag(normalizedText, issueDate).$1;
+  }
+
+  static (DateTime, bool) _detectExpiryDateWithFlag(
+    String normalizedText,
+    DateTime issueDate,
+  ) {
     // 1. Caută dată explicită de expirare: "Valabil pana la 10.03.2025", "Expira: 10-FEB-2025"
     final explicitExpPattern = RegExp(
       r'(?:valabil\s+pana\s+la|expira(?:\s+la)?|expiry|valid\s+until)\s*[:\-]?\s*([^\n]{6,25})',
@@ -422,7 +460,7 @@ class SgrReceiptParser {
     if (explicitMatch != null) {
       final parsed = _extractFirstDate(explicitMatch.group(1) ?? '');
       if (parsed != null && !parsed.isBefore(issueDate)) {
-        return parsed;
+        return (parsed, true);
       }
     }
 
@@ -434,7 +472,7 @@ class SgrReceiptParser {
     if (monthsMatch != null) {
       final months = int.tryParse(monthsMatch.group(1)!);
       if (months != null && months > 0 && months <= 60) {
-        return _addMonths(issueDate, months);
+        return (_addMonths(issueDate, months), true);
       }
     }
 
@@ -446,7 +484,7 @@ class SgrReceiptParser {
     if (yearsMatch != null) {
       final years = int.tryParse(yearsMatch.group(1)!);
       if (years != null && years > 0 && years <= 5) {
-        return _addMonths(issueDate, years * 12);
+        return (_addMonths(issueDate, years * 12), true);
       }
     }
 
@@ -458,12 +496,12 @@ class SgrReceiptParser {
     if (daysMatch != null) {
       final days = int.tryParse(daysMatch.group(1)!);
       if (days != null && days > 0 && days <= 1095) {
-        return issueDate.add(Duration(days: days));
+        return (issueDate.add(Duration(days: days)), true);
       }
     }
 
-    // Default SGR România: 12 luni de la data emiterii.
-    return _addMonths(issueDate, 12);
+    // Default SGR România: 12 luni de la data emiterii (fallback).
+    return (_addMonths(issueDate, 12), false);
   }
 
   /// Fallback OCR pentru codul de bare: extrage un șir numeric de 16-24 cifre.
@@ -512,15 +550,14 @@ class SgrReceiptParser {
   }
 
   static DateTime? _extractFirstDate(String text) {
-    // 1. DD-MMM-YYYY sau DD MMM YYYY (ex: 10-FEB-2024, 13-IAN-2025, 05-MAI-2025)
+    // 1. DD-MMM-YYYY sau DD MMM YYYY (ex: 10-FEB-2024, 13-IAN-2025, 16-0EC-2026 cu eroare OCR)
     final namedMonth = RegExp(
-      r'\b(\d{1,2})[\-\s\.\/]+([A-Za-z]{3,10})[\-\s\.\/]+((?:19|20)\d{2})\b',
+      r'\b(\d{1,2})[\-\s\.\/]+([A-Za-z0-9]{3,10})[\-\s\.\/]+((?:19|20)\d{2})\b',
     );
     for (final m in namedMonth.allMatches(text)) {
       final day = int.tryParse(m.group(1)!);
-      final monthKey = m.group(2)!.toUpperCase();
+      final month = _resolveMonthToken(m.group(2)!);
       final year = int.tryParse(m.group(3)!);
-      final month = _monthMap[monthKey];
       if (day != null && month != null && year != null) {
         final dt = _safeDate(year, month, day);
         if (dt != null) return dt;
@@ -551,6 +588,30 @@ class SgrReceiptParser {
       }
     }
 
+    return null;
+  }
+
+  static int? _resolveMonthToken(String rawToken) {
+    final upper = rawToken.toUpperCase();
+    final direct = _monthMap[upper];
+    if (direct != null) return direct;
+
+    // Corecții frecvente OCR pe bonuri termice (ex: 0EC -> DEC, 0CT -> OCT, N0V -> NOV, 1AN -> IAN, 5EP -> SEP, FE8 -> FEB).
+    final baseNormalized = upper
+        .replaceAll('5', 'S')
+        .replaceAll('8', 'B')
+        .replaceAll('6', 'G');
+
+    final candidates = <String>{
+      baseNormalized.replaceAll('0', 'O').replaceAll('1', 'I'),
+      baseNormalized.replaceAll('0', 'D').replaceAll('1', 'I'),
+      baseNormalized.replaceAll('0', 'O').replaceAll('1', 'L'),
+      baseNormalized.replaceAll('0', 'D').replaceAll('1', 'L'),
+    };
+    for (final candidate in candidates) {
+      final hit = _monthMap[candidate];
+      if (hit != null) return hit;
+    }
     return null;
   }
 

@@ -127,6 +127,49 @@ RON 2.50
       expect(parsed.issueDate, DateTime(2025, 1, 13));
     });
 
+    test('corectează erorile OCR în numele lunii (ex. 16-0EC-2026 -> 16.12.2026)', () {
+      const sample = '''
+RON
+Valabilitate voucher 12 luni
+4x Doza SGR
+20101650200 0000 192436138
+Receipt 36138
+16.50
+Tomra 9
+17:01:01 16-0EC-2026
+''';
+      final parsed = SgrReceiptParser.parse(
+        ocrText: sample,
+        referenceDate: DateTime(2026, 12, 17),
+      );
+
+      expect(parsed.isLikelyReceipt, isTrue);
+      expect(parsed.amount, 16.50);
+      expect(parsed.issueDate, DateTime(2026, 12, 16));
+      expect(parsed.expiryDate, DateTime(2027, 12, 16));
+      expect(parsed.hasDetectedIssueDate, isTrue);
+      expect(parsed.hasDetectedExpiry, isTrue);
+      expect(parsed.hasDetectedAmount, isTrue);
+    });
+
+    test('semnalează câmpurile nedetectate din OCR (pentru evidențiere cu roșu)', () {
+      const partial = '''
+VOUCHER SGR
+Total: 5,00 RON
+''';
+      final parsed = SgrReceiptParser.parse(
+        ocrText: partial,
+        referenceDate: DateTime(2026, 12, 17),
+      );
+
+      expect(parsed.hasDetectedAmount, isTrue);
+      expect(parsed.hasDetectedStore, isFalse);
+      expect(parsed.hasDetectedIssueDate, isFalse);
+      expect(parsed.hasDetectedExpiry, isFalse);
+      expect(parsed.hasDetectedBarcode, isFalse);
+      expect(parsed.hasMissingFields, isTrue);
+    });
+
     test('respinge o poză aleatorie fără text și fără cod de bare', () {
       final parsed = SgrReceiptParser.parse(ocrText: '');
       expect(parsed.isLikelyReceipt, isFalse);
