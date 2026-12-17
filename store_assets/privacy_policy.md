@@ -1,6 +1,6 @@
 # Politica de Confidențialitate — Bonuri Garanție
 
-**Ultima actualizare:** 16 decembrie 2026
+**Ultima actualizare:** 17 decembrie 2026
 
 Aplicația mobilă **Bonuri Garanție** respectă pe deplin confidențialitatea utilizatorilor săi. Această politică explică modul în care aplicația gestionează datele și permisiunile dispozitivului.
 
@@ -23,7 +23,8 @@ Toate informațiile introduse sau scanate (baza de date SQLite, imaginile bonuri
 
 Aplicația solicită doar permisiunile strict necesare funcționalităților locale:
 
-- **Cameră și Galerie foto (`CAMERA` / acces poze):** Folosite exclusiv pentru a fotografia sau importa poze ale bonurilor de garanție-returnare și pentru a rula local pe dispozitiv recunoașterea de text (OCR) și citirea codului de bare. Imaginile nu părăsesc niciodată telefonul.
+- **Cameră și Galerie foto (`CAMERA` / acces poze):** Folosite exclusiv pentru a fotografia sau importa poze ale bonurilor de garanție-returnare și pentru a rula local pe dispozitiv recunoașterea de text (OCR) și citirea codului de bare. Implicit, imaginile nu părăsesc telefonul; doar dacă activezi opțional sincronizarea E2EE, copiile lor sunt criptate pe dispozitiv (`AES-256-GCM`) înainte de a fi sincronizate.
+- **Acces la internet (`INTERNET` — utilizat exclusiv opțional):** Neutilizat cât timp sincronizarea este dezactivată (starea implicită). Dacă activezi explicit sincronizarea din *Setări*, este folosit strict pentru comunicarea HTTPS cu serverul ales (`bonuri.duckdns.org` sau serverul tău self-hosted).
 - **Biometrie / Securitate dispozitiv (`USE_BIOMETRIC` / Face ID / PIN telefon):** Folosite opțional, la alegerea utilizatorului, pentru a proteja accesul local la aplicație. Datele biometrice sunt gestionate exclusiv de sistemul de operare (Android/iOS) și nu sunt accesate sau stocate de aplicație.
 - **Notificări și Alarme locale (`POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`):** Folosite exclusiv pentru a programa alerte locale pe telefon înainte de expirarea bonurilor active salvate de tine.
 - **Stocare / Selector fișiere & Partajare (Backup ZIP & Trimite bon):** Folosite doar la acțiunea explicită a utilizatorului — pentru a exporta/importa o arhivă `.zip` locală (opțional criptată AES-256 cu parolă), pentru a primi o poză de bon prin meniul Share al sistemului sau pentru a trimite o imagine Wallet Pass a unui bon către aplicația aleasă de tine.
