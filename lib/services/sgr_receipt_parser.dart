@@ -41,7 +41,6 @@ class ParsedSgrReceipt {
       !hasDetectedStore ||
       !hasDetectedAmount ||
       !hasDetectedIssueDate ||
-      !hasDetectedExpiry ||
       !hasDetectedBarcode;
 }
 

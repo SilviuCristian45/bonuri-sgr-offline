@@ -73,7 +73,6 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
   bool _warnStore = false;
   bool _warnAmount = false;
   bool _warnIssueDate = false;
-  bool _warnExpiryDate = false;
   bool _warnBarcode = false;
 
   static const _quickAmountPresets = <double>[2.50, 5.00, 10.00, 15.00];
@@ -137,7 +136,6 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
       _warnStore = !parsed.hasDetectedStore;
       _warnAmount = !parsed.hasDetectedAmount;
       _warnIssueDate = !parsed.hasDetectedIssueDate;
-      _warnExpiryDate = !parsed.hasDetectedExpiry;
       _warnBarcode = !parsed.hasDetectedBarcode;
     } else {
       final now = DateTime.now();
@@ -220,14 +218,16 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     if (picked == null) return;
     setState(() {
       if (isIssue) {
+        final wasDefaultOneYear = _expiryDate.year == _issueDate.year + 1 &&
+            _expiryDate.month == _issueDate.month &&
+            _expiryDate.day == _issueDate.day;
         _issueDate = picked;
         _warnIssueDate = false;
-        if (_expiryDate.isBefore(_issueDate)) {
+        if (wasDefaultOneYear || _expiryDate.isBefore(_issueDate)) {
           _expiryDate = DateTime(picked.year + 1, picked.month, picked.day);
         }
       } else {
         _expiryDate = picked;
-        _warnExpiryDate = false;
       }
     });
   }
@@ -241,14 +241,12 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     final newDay = _issueDate.day > maxDay ? maxDay : _issueDate.day;
     setState(() {
       _expiryDate = DateTime(newYear, newMonth, newDay);
-      _warnExpiryDate = false;
     });
   }
 
   void _applyExpiryPresetDays(int days) {
     setState(() {
       _expiryDate = _issueDate.add(Duration(days: days));
-      _warnExpiryDate = false;
     });
   }
 
@@ -257,7 +255,6 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
     if (_warnStore) list.add('Magazin');
     if (_warnAmount) list.add('Sumă');
     if (_warnIssueDate) list.add('Dată emitere');
-    if (_warnExpiryDate) list.add('Dată expirare');
     if (_warnBarcode) list.add('Cod de bare');
     return list;
   }
@@ -746,8 +743,6 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
                   child: _DateTile(
                     label: 'Dată expirare',
                     value: dateFmt.format(_expiryDate),
-                    hasWarning: _warnExpiryDate,
-                    warningText: 'Necitită (implicit +12 luni)',
                     onTap: () => _pickDate(isIssue: false),
                   ),
                 ),
