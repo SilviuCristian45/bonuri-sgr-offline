@@ -1,9 +1,10 @@
 # 2. Model de Date și Persistență
 
-Aplicația stochează date în **3 locuri locale** pe dispozitiv:
+Aplicația stochează date în **4 locuri locale** pe dispozitiv:
 1. **SQLite** (`bonuri_sgr.db`) — bonurile SGR și magazinele personalizate;
 2. **`SharedPreferences`** — setările utilizatorului (Dart) și cache-ul de afișare pentru Widget/Quick Settings Tile (Android nativ);
-3. **Sistemul de fișiere** — fotografiile originale ale bonurilor (`voucher_images/`) și fișiere temporare de share/import.
+3. **`FlutterSecureStorage` (Android Keystore / iOS Keychain)** — cheia secretă E2EE (`bonuri_sgr_sync_secret_b64`), folosită doar dacă utilizatorul activează sincronizarea opțională;
+4. **Sistemul de fișiere** — fotografiile originale ale bonurilor (`voucher_images/`) și fișiere temporare de share/import.
 
 ---
 
@@ -28,6 +29,8 @@ Aplicația stochează date în **3 locuri locale** pe dispozitiv:
 | `deletedAt` | `DateTime?` | `deletedAt TEXT` | Da | Momentul mutării în coșul de gunoi (soft-delete). Adăugată în DB v2. |
 | `rawOcrText` | `String` | `rawOcrText TEXT NOT NULL DEFAULT ''` | Nu | Textul brut returnat de ML Kit OCR (vizibil în `VoucherFormScreen` în ExpansionTile). |
 | `createdAt` | `DateTime` | `createdAt TEXT NOT NULL` | Nu | Data/ora creării înregistrării în aplicație. |
+| `updatedAt` | `DateTime?` | `updatedAt TEXT` | Da | Timestamp UTC al ultimei modificări (folosit la Delta Sync LWW). Adăugată în DB v3. |
+| `imageBlobId` | `String?` | `imageBlobId TEXT` | Da | UUID v4 stabil al imaginii criptate pe serverul de sync (evită re-upload-ul pozei). Adăugată în DB v3. |
 
 ### Semantica stărilor și getter-elor calculate
 
@@ -58,7 +61,7 @@ La salvarea din UI (`VoucherFormScreen`), verificarea de duplicat se face prin `
 ## 2.2 Schema SQLite (`lib/services/database_service.dart`)
 
 Fișierul bazei de date: `<getDatabasesPath()>/bonuri_sgr.db`.  
-Versiune curentă: **`_dbVersion = 2`**.
+Versiune curentă: **`_dbVersion = 3`**.
 
 ### Tabele și indecși
 
@@ -78,7 +81,9 @@ CREATE TABLE vouchers (
   usedAt TEXT,
   deletedAt TEXT,
   rawOcrText TEXT NOT NULL DEFAULT '',
-  createdAt TEXT NOT NULL
+  createdAt TEXT NOT NULL,
+  updatedAt TEXT,
+  imageBlobId TEXT
 );
 
 CREATE TABLE custom_stores (
@@ -90,14 +95,23 @@ CREATE INDEX idx_vouchers_expiry ON vouchers(expiryDate);
 CREATE INDEX idx_vouchers_store  ON vouchers(storeName);
 ```
 
-### Migrări SQLite (`v1 -> v2` și cum faci `v2 -> v3`)
+### Migrări SQLite (`v1 -> v2 -> v3`)
 
-- **v1 → v2** (deja implementată în `_onUpgrade`):
+- **v1 → v2** (implementată în `_onUpgrade`):
   ```dart
   if (oldVersion < 2) {
     await db.execute('ALTER TABLE $_vouchersTable ADD COLUMN branchLocation TEXT');
     await db.execute('ALTER TABLE $_vouchersTable ADD COLUMN deletedAt TEXT');
   }
+  ```
+- **v2 → v3** (implementată în `_onUpgrade`, pentru sincronizare E2EE):
+  ```dart
+  if (oldVersion < 3) {
+    await db.execute('ALTER TABLE $_vouchersTable ADD COLUMN updatedAt TEXT');
+    await db.execute('ALTER TABLE $_vouchersTable ADD COLUMN imageBlobId TEXT');
+    await db.execute('UPDATE $_vouchersTable SET updatedAt = createdAt WHERE updatedAt IS NULL');
+  }
+  ```
   ```
 - **Regula de aur pentru o migrare viitoare (`v2 → v3`):**
   1. Incrementează `_dbVersion` la `3`.

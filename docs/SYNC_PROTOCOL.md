@@ -1,6 +1,6 @@
 # Specificație Arhitectură & Protocol — Serviciu Sync Opțional (Go + PostgreSQL, E2EE, Self-Hostable)
 
-> **Status:** Propunere salvată / Blueprint de implementare (repository separat dedicat serverului Go, ex. `bonuri-sgr-sync`).  
+> **Status:** Implementat și activ în producție (`bonuri-sgr-sync` pe `https://bonuri.duckdns.org` + client E2EE opțional în aplicația Flutter, dezactivat implicit).  
 > **Principiu de bază:** Aplicația mobilă **Bonuri Garanție** rămâne **100% offline-first**. Conectarea la serverul public sau la o instanță self-hosted este **complet opțională (opt-in)** și **criptată end-to-end (Zero-Knowledge)**.
 
 ---
