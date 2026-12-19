@@ -375,7 +375,8 @@ class _HomeScreenState extends State<HomeScreen> {
       SnackBar(
         content: Text(message),
         behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 4),
+        duration: const Duration(seconds: 5),
+        persist: false,
         action: customAction ??
             (showManualAction
                 ? SnackBarAction(

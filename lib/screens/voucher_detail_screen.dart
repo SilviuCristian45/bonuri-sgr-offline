@@ -294,6 +294,7 @@ class _VoucherDetailScreenState extends State<VoucherDetailScreen> {
       SnackBar(
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 5),
+        persist: false,
         content: Text(
           markAsUsed
               ? (nextActiveIdx != null

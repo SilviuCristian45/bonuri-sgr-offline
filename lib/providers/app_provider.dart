@@ -84,6 +84,7 @@ class AppProvider extends ChangeNotifier {
   AppSettingsModel _settings = const AppSettingsModel();
   bool _isLoading = true;
   bool _isSyncing = false;
+  bool _resyncRequested = false;
 
   VoucherStatusFilter _statusFilter = VoucherStatusFilter.active;
   String? _selectedStore;
@@ -711,12 +712,27 @@ class AppProvider extends ChangeNotifier {
   }
 
   void _triggerBackgroundSyncIfEnabled() {
-    if (!_settings.isSyncEnabled || _isSyncing) return;
-    unawaited(runSyncNow().catchError((_) => const SyncRunResult(
-          pulledCount: 0,
-          pushedCount: 0,
-          latestSeq: 0,
-        )));
+    if (!_settings.isSyncEnabled) return;
+    if (_isSyncing) {
+      // O sincronizare rulează deja și poate să fi citit baza de date înainte de această
+      // modificare (ex. ștergerea unui bon) -> programăm încă o rundă imediat după ea.
+      _resyncRequested = true;
+      return;
+    }
+    unawaited(_runBackgroundSyncLoop());
+  }
+
+  Future<void> _runBackgroundSyncLoop() async {
+    do {
+      _resyncRequested = false;
+      try {
+        await runSyncNow();
+      } catch (_) {
+        // Offline / eroare server: modificările locale rămân marcate prin `updatedAt`
+        // și vor fi trimise la următoarea sincronizare.
+        _resyncRequested = false;
+      }
+    } while (_resyncRequested && _settings.isSyncEnabled);
   }
 
   void setStatusFilter(VoucherStatusFilter filter) {
@@ -750,6 +766,18 @@ class AppProvider extends ChangeNotifier {
     return DatabaseService.instance.findVoucherByBarcode(
       barcodeValue,
       excludeId: excludeId,
+    );
+  }
+
+  /// Caută un bon cu același cod de bare aflat în coșul de gunoi („Șterse recent”).
+  Future<SgrVoucher?> findDeletedDuplicateByBarcode(
+    String barcodeValue, {
+    String? excludeId,
+  }) {
+    return DatabaseService.instance.findVoucherByBarcode(
+      barcodeValue,
+      excludeId: excludeId,
+      onlyDeleted: true,
     );
   }
 
@@ -896,6 +924,7 @@ class AppProvider extends ChangeNotifier {
 
     if (targets.isNotEmpty) {
       await reloadData();
+      _triggerBackgroundSyncIfEnabled();
     }
     return targets.length;
   }

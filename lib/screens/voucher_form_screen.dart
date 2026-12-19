@@ -19,6 +19,9 @@ enum VoucherFormAction {
   savedAndScanNext,
 }
 
+/// Opțiunile din dialogul afișat când bonul scanat există deja în „Șterse recent”.
+enum _TrashDuplicateChoice { cancel, saveNew, restore }
+
 /// Ecran de creare, confirmare după OCR/Batch sau editare a unui bon SGR.
 ///
 /// Moduri de funcționare:
@@ -329,6 +332,66 @@ class _VoucherFormScreenState extends State<VoucherFormScreen> {
           ),
         );
         if (proceed != true || !mounted) return;
+      } else if (!_isEditing) {
+        // Bonul poate fi deja în „Șterse recent” (ex. l-ai șters și apoi l-ai scanat din nou).
+        final deletedDup = await provider.findDeletedDuplicateByBarcode(
+          barcodeValue,
+        );
+        if (!mounted) return;
+        if (deletedDup != null) {
+          final dateFmt = DateFormat('dd.MM.yyyy');
+          final dupAmount =
+              deletedDup.amount.toStringAsFixed(2).replaceAll('.', ',');
+          final choice = await showDialog<_TrashDuplicateChoice>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Bon găsit în „Șterse recent”'),
+              content: Text(
+                'Ai șters recent un bon cu acest cod de bare:\n\n'
+                '• Magazin: ${deletedDup.storeName}\n'
+                '• Valoare: $dupAmount RON\n'
+                '• Emis la: ${dateFmt.format(deletedDup.issueDate)}\n'
+                '• Se șterge definitiv în ${deletedDup.daysLeftInTrash} zile\n\n'
+                'Vrei să îl restaurezi în loc să adaugi unul nou?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () =>
+                      Navigator.of(ctx).pop(_TrashDuplicateChoice.cancel),
+                  child: const Text('Anulează'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      Navigator.of(ctx).pop(_TrashDuplicateChoice.saveNew),
+                  child: const Text('Salvează ca nou'),
+                ),
+                FilledButton(
+                  onPressed: () =>
+                      Navigator.of(ctx).pop(_TrashDuplicateChoice.restore),
+                  child: const Text('Restaurează'),
+                ),
+              ],
+            ),
+          );
+          if (!mounted) return;
+          if (choice == null || choice == _TrashDuplicateChoice.cancel) return;
+          if (choice == _TrashDuplicateChoice.restore) {
+            setState(() => _isSaving = true);
+            try {
+              await provider.restoreVoucher(deletedDup);
+            } finally {
+              if (mounted) setState(() => _isSaving = false);
+            }
+            // `_didSave` rămâne false -> poza nou scanată (inutilă) e ștearsă în dispose().
+            if (!mounted) return;
+            Navigator.of(context).pop(
+              scanNextAfterSave
+                  ? VoucherFormAction.savedAndScanNext
+                  : VoucherFormAction.saved,
+            );
+            return;
+          }
+        }
       }
     }
 

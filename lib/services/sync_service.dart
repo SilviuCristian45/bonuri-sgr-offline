@@ -33,13 +33,20 @@ class SyncVaultStatus {
     required this.voucherCount,
     required this.blobCount,
     required this.latestSeq,
+    this.deletedCount,
   });
 
   final int usedBytes;
   final int maxBytes;
+
+  /// Bonurile active de pe server (serverele noi exclud tombstones-urile din acest număr).
   final int voucherCount;
   final int blobCount;
   final int latestSeq;
+
+  /// Numărul de tombstones (bonuri din coș / șterse definitiv). `null` pe serverele vechi
+  /// care nu raportează acest câmp (unde `voucherCount` include și bonurile șterse).
+  final int? deletedCount;
 
   factory SyncVaultStatus.fromJson(Map<String, dynamic> json) {
     return SyncVaultStatus(
@@ -48,6 +55,7 @@ class SyncVaultStatus {
       voucherCount: (json['voucherCount'] as num?)?.toInt() ?? 0,
       blobCount: (json['blobCount'] as num?)?.toInt() ?? 0,
       latestSeq: (json['latestSeq'] as num?)?.toInt() ?? 0,
+      deletedCount: (json['deletedCount'] as num?)?.toInt(),
     );
   }
 }

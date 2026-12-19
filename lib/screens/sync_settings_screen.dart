@@ -31,22 +31,40 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
   SyncHealthInfo? _healthInfo;
   SyncVaultStatus? _vaultStatus;
 
+  late final AppProvider _provider;
+  bool _wasSyncing = false;
+
   @override
   void initState() {
     super.initState();
-    final s = context.read<AppProvider>().settings;
+    _provider = context.read<AppProvider>();
+    final s = _provider.settings;
     _useCustomServer = s.syncServerUrl != AppSettingsModel.defaultSyncServerUrl;
     _serverUrlController = TextEditingController(text: s.syncServerUrl);
     _serverKeyController =
         TextEditingController(text: s.syncServerAccessKey ?? '');
+
+    _wasSyncing = _provider.isSyncing;
+    _provider.addListener(_onProviderChanged);
 
     if (s.isSyncEnabled) {
       _refreshVaultStatus();
     }
   }
 
+  /// Reîmprospătează contorul „Pe server” când se termină o sincronizare din fundal
+  /// (ex. după ștergerea / adăugarea unui bon), ca să nu rămână afișat un număr vechi.
+  void _onProviderChanged() {
+    final syncing = _provider.isSyncing;
+    if (_wasSyncing && !syncing && mounted) {
+      _refreshVaultStatus();
+    }
+    _wasSyncing = syncing;
+  }
+
   @override
   void dispose() {
+    _provider.removeListener(_onProviderChanged);
     _serverUrlController.dispose();
     _serverKeyController.dispose();
     super.dispose();
@@ -70,7 +88,7 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
   }
 
   Future<void> _refreshVaultStatus() async {
-    final s = context.read<AppProvider>().settings;
+    final s = _provider.settings;
     if (!s.isSyncEnabled) return;
     try {
       final status = await SyncService.instance.getVaultStatus(
@@ -489,7 +507,8 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                     Divider(color: p.border, height: 1),
                     const SizedBox(height: 10),
                     Text(
-                      'Pe server: ${_vaultStatus!.voucherCount} bonuri · '
+                      'Pe server: ${_vaultStatus!.voucherCount} bonuri'
+                      '${(_vaultStatus!.deletedCount ?? 0) > 0 ? ' (+${_vaultStatus!.deletedCount} șterse)' : ''} · '
                       '${_vaultStatus!.blobCount} poze · '
                       '${_formatBytes(_vaultStatus!.usedBytes)}'
                       '${_vaultStatus!.maxBytes > 0 ? ' / ${_formatBytes(_vaultStatus!.maxBytes)}' : ''}',

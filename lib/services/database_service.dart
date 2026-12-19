@@ -183,23 +183,35 @@ class DatabaseService {
   }
 
   /// Caută în SQLite un bon existent cu același `barcodeValue` (nevid).
+  ///
+  /// Comparația ignoră majusculele și **toate** spațiile (OCR-ul poate insera spații
+  /// în mijlocul codului). Implicit caută doar bonurile active (care nu sunt în coș);
+  /// cu [onlyDeleted] = `true` caută exclusiv în „Șterse recent”.
   Future<SgrVoucher?> findVoucherByBarcode(
     String barcodeValue, {
     String? excludeId,
+    bool onlyDeleted = false,
   }) async {
-    final normalized = barcodeValue.trim().toLowerCase();
+    final normalized =
+        barcodeValue.replaceAll(RegExp(r'\s+'), '').toLowerCase();
     if (normalized.isEmpty) return null;
 
     final db = await database;
-    final where = excludeId != null
-        ? 'LOWER(TRIM(barcodeValue)) = ? AND id != ? AND deletedAt IS NULL'
-        : 'LOWER(TRIM(barcodeValue)) = ? AND deletedAt IS NULL';
-    final whereArgs = excludeId != null ? [normalized, excludeId] : [normalized];
+    final clauses = <String>[
+      "REPLACE(REPLACE(REPLACE(LOWER(barcodeValue), ' ', ''), char(9), ''), char(10), '') = ?",
+      onlyDeleted ? 'deletedAt IS NOT NULL' : 'deletedAt IS NULL',
+    ];
+    final whereArgs = <Object>[normalized];
+    if (excludeId != null) {
+      clauses.add('id != ?');
+      whereArgs.add(excludeId);
+    }
 
     final rows = await db.query(
       _vouchersTable,
-      where: where,
+      where: clauses.join(' AND '),
       whereArgs: whereArgs,
+      orderBy: onlyDeleted ? 'deletedAt DESC' : null,
       limit: 1,
     );
     if (rows.isEmpty) return null;
