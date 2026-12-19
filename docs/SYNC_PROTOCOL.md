@@ -54,9 +54,9 @@ Atât fiecare înregistrare de bon (JSON), cât și fiecare imagine (JPEG/PNG) s
 
 ## 3. Strategia de sincronizare (Delta Sync — Last-Write-Wins)
 
-### 3.1 Modificări necesare în aplicația Flutter (viitor)
+### 3.1 Date locale și ciclul de viață al ștergerilor
 
-Pentru sincronizare incrementală multi-device, pe `SgrVoucher` (migrare SQLite locală `v2 → v3`) se vor adăuga:
+Pentru sincronizarea incrementală între dispozitive, migrarea SQLite `v2 → v3` a adăugat două câmpuri pe `SgrVoucher`.
 - `updatedAt` (`DateTime` UTC, actualizat la orice editare, marcare folosit, mutare în coș sau restaurare);
 - `imageBlobId` (`String?` — UUID v4 stabil al imaginii asociate, pentru a evita re-upload-ul pozei când doar se marchează bonul ca folosit).
 
@@ -76,6 +76,8 @@ Pentru sincronizare incrementală multi-device, pe `SgrVoucher` (migrare SQLite 
 3. **Push metadata:** `POST /v1/vault/changes` trimite bonurile modificate local (criptate) împreună cu `updatedAtMs` (pentru conflict resolution LWW). Serverul blochează tranzacțional rândul vault-ului (`SELECT ... FOR UPDATE`), incrementează `latest_seq`, face upsert și returnează noul `latestSeq`.
 4. Clientul salvează `lastServerSeq` în `SharedPreferences`.
 
+Cu sincronizarea activată, mutarea în coș în bloc a bonurilor folosite declanșează sincronizarea în fundal. Dacă apar modificări locale în timpul unei runde pornite în fundal, clientul programează încă o rundă după finalizarea cu succes a celei curente.
+
 ---
 
 ## 4. Contractul HTTP API (`/v1`)
@@ -86,13 +88,15 @@ Toate endpoint-urile (cu excepția `/v1/health`) pot cere opțional și header-u
 | :--- | :---: | :--- |
 | `GET /v1/health` | Nu | Verifică și conexiunea la Postgres (`SELECT 1`). Returnează `{ "status": "ok", "version": "1.0.0", "registrationOpen": true, "maxVaultMb": 50, "maxBlobKb": 2048 }`. |
 | `POST /v1/vaults` | `Bearer` | Creează (idempotent, `ON CONFLICT DO NOTHING`) vault-ul pentru `vault_id` derivat din token. Returnează cota și spațiul folosit. |
-| `GET /v1/vault/status` | `Bearer` | Returnează `usedBytes`, `maxBytes`, `voucherCount`, `blobCount`, `latestSeq`. |
+| `GET /v1/vault/status` | `Bearer` | Returnează `usedBytes`, `maxBytes`, `voucherCount`, `blobCount`, `latestSeq` și, dacă serverul îl oferă, `deletedCount`. |
 | `GET /v1/vault/changes?since=0&limit=200` | `Bearer` | Returnează lista de item-uri criptate cu `seq > since` ordonate `ASC`, plus `latestSeq` și `hasMore`. |
 | `POST /v1/vault/changes` | `Bearer` | Upsert batch de bonuri criptate `{ items: [{ id, updatedAtMs, deleted, payloadB64 }] }`. Returnează `latestSeq` și eventualele conflicte respinse (când serverul are deja un `updatedAtMs` mai nou). |
 | `PUT /v1/vault/blobs/{blobId}` | `Bearer` | Upload binar (`application/octet-stream`) al unei imagini criptate (max `MAX_BLOB_KB`, scriere atomică `.tmp` → rename + înregistrare în `blob_records` + actualizare `used_bytes`). |
 | `GET /v1/vault/blobs/{blobId}` | `Bearer` | Download binar al imaginii criptate (streaming direct din fișier, cu verificare de apartenență în `blob_records`). |
 | `DELETE /v1/vault/blobs/{blobId}` | `Bearer` | Șterge o imagine criptată (din DB și de pe disc) și scade `used_bytes`. |
 | `DELETE /v1/vault` | `Bearer` | Șterge definitiv tot vault-ul (rândul din `vaults` cu `ON DELETE CASCADE` + ștergere recursivă a folderului de blobs de pe disc). Obligatoriu pentru Google Play / App Store. |
+
+Când răspunsul conține `deletedCount`, `voucherCount` numără bonurile neșterse, iar `deletedCount` numără înregistrările marcate ca șterse, inclusiv cele șterse definitiv. Serverele vechi omit `deletedCount` și includ înregistrările șterse în `voucherCount`.
 
 ---
 
@@ -208,10 +212,10 @@ bonuri-sgr-sync/
 
 ---
 
-## 7. Checklist de impact în aplicația Flutter (când legăm clientul)
+## 7. Integrarea în aplicația Flutter
 
-1. **Android:** adaugă `<uses-permission android:name="android.permission.INTERNET" />` în `android/app/src/main/AndroidManifest.xml`.
-2. **Stocare cheie secretă:** adaugă `flutter_secure_storage` (pentru `syncSecret` / `encryptionKey`) + pachet criptografie (`cryptography` pentru HKDF-SHA256 + AES-256-GCM) + client HTTP (`http`).
-3. **Migrare SQLite locală v2 → v3:** adaugă `updatedAt` și `imageBlobId` pe `SgrVoucher`.
-4. **UI în `SettingsScreen`:** secțiune „Sincronizare (Opțional)” cu alegere *Server public* / *Server propriu (Self-Hosted)*, generare/scanare QR cheie, buton „Sincronizează acum” și „Șterge datele de pe server”.
-5. **Store compliance:** actualizează `store_assets/privacy_policy.md` și declarațiile Data Safety (Google Play) / App Privacy (App Store) menționând sincronizarea opțională E2EE și ștergerea datelor din aplicație.
+1. Manifestul Android declară permisiunea `android.permission.INTERNET`.
+2. Clientul folosește `flutter_secure_storage` pentru secretul de sincronizare, `cryptography` pentru derivarea cheilor și criptare și `http` pentru cererile către server.
+3. Migrarea SQLite `v2 → v3` adaugă `updatedAt` și `imageBlobId` pe `SgrVoucher`.
+4. Secțiunea de sincronizare din Setări deschide `SyncSettingsScreen`, unde utilizatorul poate alege serverul, configura cheia, porni sincronizarea manual și șterge datele de pe server.
+5. Politica de confidențialitate descrie sincronizarea opțională și ștergerea datelor de pe server. Declarațiile Data Safety (Google Play) și App Privacy (App Store) se verifică la publicare.

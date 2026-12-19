@@ -63,8 +63,8 @@ Cel mai mare ecran din aplicație (~1890 linii); conține și bottom sheet-ul pr
 - **Lista de bonuri:**
   - Fie grupată pe magazine (`ExpansionTile` per magazin, sortate descrescător după suma totală, expandate automat dacă sunt `<= 3` magazine), fie listă plată.
   - Fiecare card este înfășurat în `Dismissible`:
-    - **Bon activ — swipe dreapta (`startToEnd`)**: marchează folosit instant + SnackBar cu buton „Anulează” (Undo).
-    - **Bon folosit/expirat — swipe stânga (`endToStart`)**: dialog confirmare → mută în coșul de gunoi + SnackBar cu Undo („Restaurează”).
+    - **Bon activ — swipe dreapta (`startToEnd`)**: marchează bonul ca folosit și afișează mesajul cu „Anulează” timp de 5 secunde.
+    - **Bon folosit/expirat — swipe stânga (`endToStart`)**: cere confirmare, mută bonul în „Șterse recent” și afișează timp de 5 secunde mesajul cu „Anulează”, care restaurează bonul.
     - *Notă tehnică:* `confirmDismiss` returnează mereu `false` și lasă `AppProvider` să elimine/actualizeze itemul din listă prin rebuild reactiv, evitând erorile Flutter *„A dismissed Dismissible widget is still part of the tree”*.
 - **FAB „Scanează bon” (`_openAddOptionsSheet`):**
   1. Scanează cu camera (cu suport de buclă „Salvează și scanează alt bon”);
@@ -98,8 +98,9 @@ Cel mai mare ecran din aplicație (~1890 linii); conține și bottom sheet-ul pr
 - **Autocomplete magazin & chips filiale recente:**
   - Sugerează `provider.allAvailableStores` (`knownStores` + `customStores`);
   - Sub câmpul „Filială / Locație” afișează ultimele filiale folosite (`recentBranchesForStore`, prioritizând magazinul ales).
-- **Preseturi expirare:** `+30 zile`, `+6 luni`, `+12 luni` (calculate de la `_issueDate`).
-- **Detecție duplicate la salvare:** Dacă `barcodeValue` nu e gol și există un alt bon cu același cod, cere confirmare explicită afișând magazinul, suma, data și starea duplicatului.
+- **Expirare:** Preseturile `+30 zile`, `+6 luni` și `+12 luni` se calculează de la data emiterii. Dacă expirarea era la un an de la emitere sau ajunge înaintea noii date de emitere, formularul o recalculează la un an de la noua dată. Dacă OCR nu găsește data expirării, formularul folosește valoarea implicită fără să afișeze un avertisment.
+- **Detecție duplicate la salvare:** Pentru un cod de bare completat, caută întâi printre bonurile din afara coșului. Dacă găsește un duplicat, afișează magazinul, suma, data și starea bonului și cere confirmare înainte de salvare.
+- **Duplicat în „Șterse recent”:** La adăugare, dacă găsește codul doar în coș, dialogul afișează și câte zile mai sunt până la ștergerea definitivă. Poți alege „Restaurează”, „Salvează ca nou” sau „Anulează”.
 - **Text OCR brut:** Dacă `_rawOcrText` nu e gol, este afișat într-un `ExpansionTile` cu `SelectableText` (util atât pentru utilizator, cât și pentru depanarea parserului OCR!).
 - **Curățare orfani în `dispose()`:** Dacă `!_isEditing && !_didSave && widget.savedImagePath != null`, șterge fișierul imagine de pe disc.
 
@@ -117,6 +118,8 @@ Organizat în 5 secțiuni:
 3. **NOTIFICĂRI:** `showTimePicker` pentru ora notificărilor + switch-uri 30/7/1 zile (fiecare declanșează `rescheduleNotifications: true`) + „Testează notificarea”.
 4. **BACKUP:** Stare ultim backup + contor bonuri noi, „Exportă Backup (ZIP)” (dialog `_ExportBackupDialog` cu parolă opțională minim 4 caractere), „Importă / Restaurează (ZIP)” (detecție criptare → `_DecryptBackupDialog` → dialog `Îmbinare` vs `Suprascriere`), și link către „Șterse recent” (`TrashScreen`) cu badge de număr.
 5. **INFORMAȚII:** Link către `TermsScreen` + „Despre Bonuri Garanție”.
+
+Din Setări se deschide și `SyncSettingsScreen`. Cu sincronizarea activată, rândul „Pe server” se reîmprospătează la încheierea unei sincronizări și afișează bonurile, pozele, spațiul ocupat și limita de stocare, dacă serverul o raportează. Dacă serverul raportează un număr pozitiv de înregistrări șterse, acestea apar separat.
 
 ### 8. `TrashScreen` (`lib/screens/trash_screen.dart`)
 Afișează bonurile din `provider.deletedVouchers` cu zilele rămase din retenția de 7 zile, buton individual „Restaurează”, buton „Șterge definitiv” (cu dialog de confirmare) și buton „Golește” în AppBar.

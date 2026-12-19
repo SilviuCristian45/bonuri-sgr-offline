@@ -54,7 +54,7 @@ Folosită la importul backup-ului în modul `merge`:
 - Dacă `barcodeValue` nu e gol: `'bc:${barcodeValue.trim().toLowerCase()}'`.
 - Dacă `barcodeValue` este gol: `'meta:${storeName.trim().toLowerCase()}|${amount.toStringAsFixed(2)}|YYYY-MM-DD'` (folosind `issueDate`).
 
-La salvarea din UI (`VoucherFormScreen`), verificarea de duplicat se face prin `DatabaseService.instance.findVoucherByBarcode(...)` care compară `LOWER(TRIM(barcodeValue))` doar pe bonurile neșterse (`deletedAt IS NULL`), excluzând `id`-ul curent la editare.
+La salvarea din UI (`VoucherFormScreen`), `DatabaseService.instance.findVoucherByBarcode(...)` compară codurile fără a ține cont de majuscule, de spațiile obișnuite, de taburi sau de caracterele de linie nouă (LF). Implicit caută bonurile cu `deletedAt IS NULL` și permite excluderea bonului curent prin `excludeId`. La adăugare, dacă prima căutare nu găsește un duplicat, formularul caută și în „Șterse recent” cu `onlyDeleted: true`, începând cu bonul șters cel mai recent.
 
 ---
 

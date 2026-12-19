@@ -49,3 +49,14 @@ flutter build appbundle --release
 
 Fișierul rezultat gata de încărcat în Google Play Console va fi:
 `build/app/outputs/bundle/release/app-release.aab`
+
+## 4. Verificarea APK-urilor de release
+
+Pentru distribuție directă, generează APK-urile cu `flutter build apk --release --split-per-abi`. Verifică semnătura fiecărui APK pe care îl distribui din `build/app/outputs/flutter-apk/`. Exemplul folosește Android SDK Build Tools 37.0.0 și keystore-ul din secțiunea 2.
+
+```powershell
+& "$env:LOCALAPPDATA\Android\sdk\build-tools\37.0.0\apksigner.bat" verify --print-certs build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+keytool -list -v -keystore android/app/upload-keystore.jks -alias upload
+```
+
+Compară amprenta SHA-256 a certificatului din cele două rezultate, ignorând separatoarele și diferențele de majuscule. Dacă APK-ul are certificatul „Android Debug”, reia semnarea cu cheia de release și verifică din nou fișierul înainte de distribuție.
