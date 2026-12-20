@@ -61,6 +61,9 @@ dependencies:
   cryptography: ^2.9.0
   http: ^1.7.0
   flutter_secure_storage: ^11.2.0
+  in_app_purchase: ^3.3.2
+  in_app_purchase_android: ^0.5.5
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

@@ -14,6 +14,8 @@ Portofel offline pentru bonuri SGR: OCR local, calculator casă, alerte, backup
 ```
 Nu mai pierde bonurile de garanție-returnare (SGR) rătăcite prin buzunare sau pungi! Bonuri Garanție este un portofel 100% local și privat care te ajută să scanezi, să organizezi și să folosești rapid voucherele tale de reciclare înainte să expire.
 
+Ai 3 scanări gratuite în fiecare lună. Dacă aplicația ți-a fost de folos, poți susține dezvoltarea ei printr-o plată unică de 5 lei în România, care deblochează scanările nelimitate pe viață. Adăugarea manuală este gratuită.
+
 FUNCȚIONALITĂȚI PRINCIPALE:
 • Scanare rapidă 100% locală (OCR + Cod de bare): Fotografiază bonul, importă mai multe poze odată din galerie (Batch) sau trimite o poză direct din WhatsApp / Galerie prin meniul Share. Aplicația recunoaște automat pe dispozitiv magazinul, suma în RON, data emiterii, valabilitatea și codul de bare, păstrând și poza originală.
 • Mod Casă de Marcat inteligent: Afișează codul de bare mare pe fundal alb pur (cu mod Fullscreen Landscape la o atingere și comutare rapidă între cod și poza bonului), crește automat luminozitatea la maxim, menține ecranul aprins și avansează automat la următorul bon activ al aceluiași magazin.
@@ -39,7 +41,7 @@ Prima versiune Bonuri Garanție:
 
 ## Categorie & Setări Google Play
 - **Categorie:** Finanțe (Finance) sau Utilitare (Tools)
-- **Preț:** Gratuit, fără reclame, fără achiziții în aplicație
+- **Preț:** Descărcare gratuită, fără reclame. Achiziție unică în aplicație pentru scanări nelimitate.
 - **Data Safety (Google Play Console):** „Nu, această aplicație nu colectează și nu partajează date ale utilizatorilor.”
 - **Materiale grafice pregătite:**
   - Iconiță `512×512 px`: `store_assets/app_icon_512.png`

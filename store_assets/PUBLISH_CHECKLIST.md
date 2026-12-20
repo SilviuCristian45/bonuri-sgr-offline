@@ -86,6 +86,36 @@ Ghid complet, pas cu pas, pentru publicarea aplicației **Bonuri Garanție** pe 
   - Email suport: același email real folosit în Privacy Policy.
 - [ ] Apasă **Save**.
 
+### 4.4 Achiziția pentru scanări nelimitate
+
+Planul gratuit include **3 scanări reușite pe lună calendaristică**. Adăugarea manuală este gratuită, iar imaginile nerecunoscute ca bonuri SGR nu consumă din limită. Plata unică de **5 lei în România** deblochează scanările nelimitate pe viață, fără abonament. Bannerul explică faptul că plata susține dezvoltarea aplicației.
+
+- [ ] În **Monetize with Play → Products → One-time products**, creează produsul `unlimited_scans_lifetime`, cu numele „Scanări nelimitate pe viață”. Alege opțiunea **Buy**, setează prețul de **5,00 RON** pentru România și activează produsul. [Instrucțiuni Google Play](https://support.google.com/googleplay/android-developer/answer/16430488)
+- [ ] În App Store Connect, creează produsul `unlimited_scans_lifetime` ca **Non-Consumable** și alege pentru România nivelul de preț disponibil cel mai apropiat de 5 lei. Aplicația afișează prețul furnizat de magazin. [Instrucțiuni App Store Connect](https://developer.apple.com/help/app-store-connect/manage-in-app-purchases/set-a-price-for-an-in-app-purchase/)
+- [ ] Pe un canal de test Google Play și în sandbox-ul Apple, verifică afișarea prețului, limita la a patra scanare, plata unică, anularea, scanarea fără internet după cumpărare și restaurarea după reinstalare cu același cont de magazin.
+
+#### Acces promoțional pe Android
+
+- [ ] În Play Console, creează o promoție cu coduri de unică folosință pentru `unlimited_scans_lifetime` și notează data expirării. Un cod valid acordă același acces pe viață ca achiziția. [Instrucțiuni pentru coduri promoționale](https://support.google.com/googleplay/android-developer/answer/6321495)
+- [ ] Testează cu un cont Google Play care nu deține deja produsul. Din bannerul **Susține dezvoltarea aplicației**, alege **Folosește un cod promoțional**, introdu codul și confirmă în Google Play.
+- [ ] Revino în aplicație și verifică activarea scanărilor nelimitate. Verifică și **Restaurează achiziția** după reinstalare, cu același cont Google Play.
+
+#### Acces de dezvoltator
+
+Opțiunea **Acces de dezvoltator** apare în banner când buildul include `BONURI_OWNER_PASSWORD_SHA256`. Parola deblochează scanările local pe dispozitiv. Fișierul local al parolei este `%LOCALAPPDATA%\BonuriGarantie\acces-dezvoltator.txt`.
+
+Pentru un AAB cu acces de dezvoltator, calculează amprenta din fișierul local și transmite-o la build:
+
+```powershell
+$ownerPasswordPath = Join-Path $env:LOCALAPPDATA 'BonuriGarantie\acces-dezvoltator.txt'
+$ownerVerifier = python -c "from hashlib import sha256; from pathlib import Path; import sys; print(sha256(Path(sys.argv[1]).read_bytes().strip()).hexdigest())" $ownerPasswordPath
+if ($LASTEXITCODE -eq 0) {
+    flutter build appbundle --release --dart-define="BONURI_OWNER_PASSWORD_SHA256=$ownerVerifier"
+}
+```
+
+Comanda standard de build de la Pasul 1 produce un AAB fără câmpul de acces de dezvoltator.
+
 ---
 
 ## 5. Closed Testing (obligatoriu pentru conturi personale noi)

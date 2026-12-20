@@ -9,8 +9,10 @@ import '../models/sgr_voucher.dart';
 import '../providers/app_provider.dart';
 import '../services/home_widget_service.dart';
 import '../services/ocr_scanner_service.dart';
+import '../services/scan_access_service.dart';
 import '../services/voucher_share_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/scan_support.dart';
 import '../widgets/voucher_card.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
@@ -36,6 +38,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _isScanning = false;
+  bool _isScanSupportOpen = false;
   String _scanningLabel = 'Se analizează bonul local...';
   bool _isSearchOpen = false;
   final TextEditingController _searchController = TextEditingController();
@@ -131,6 +134,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (summary == null || !mounted) return;
     if (summary.validResults.isEmpty) {
+      if (summary.unscannedDueToLimit > 0) {
+        await _openScanSupport(unscanned: summary.unscannedDueToLimit);
+        return;
+      }
       _showToast(
         'Imaginea primită nu pare să fie un bon SGR.',
         showManualAction: true,
@@ -168,12 +175,17 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    if (!mounted || savedCount == 0) return;
-    _showToast(
-      savedCount == 1
-          ? 'Bon primit prin Share salvat cu succes.'
-          : '$savedCount bonuri primite prin Share au fost salvate.',
-    );
+    if (!mounted) return;
+    if (savedCount > 0) {
+      _showToast(
+        savedCount == 1
+            ? 'Bon primit prin Share salvat cu succes.'
+            : '$savedCount bonuri primite prin Share au fost salvate.',
+      );
+    }
+    if (summary.unscannedDueToLimit > 0) {
+      await _openScanSupport(unscanned: summary.unscannedDueToLimit);
+    }
   }
 
   void _openTargetAmountSheet({String? initialStore}) {
@@ -261,6 +273,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (action == VoucherFormAction.savedAndScanNext && mounted) {
         shouldScanNext = true;
       }
+    } on MonthlyScanLimitException {
+      if (mounted) unawaited(_openScanSupport(limitReached: true));
     } on NotAnSgrReceiptException {
       if (!mounted) return;
       _showToast(
@@ -302,6 +316,8 @@ class _HomeScreenState extends State<HomeScreen> {
           });
         },
       );
+    } on MonthlyScanLimitException {
+      if (mounted) unawaited(_openScanSupport(limitReached: true));
     } catch (_) {
       if (mounted) {
         _showToast('Nu am putut analiza imaginile selectate.');
@@ -313,6 +329,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (summary == null || !mounted) return;
 
     if (summary.validResults.isEmpty) {
+      if (summary.unscannedDueToLimit > 0) {
+        await _openScanSupport(unscanned: summary.unscannedDueToLimit);
+        return;
+      }
       _showToast(
         'Nicio imagine selectată nu a fost recunoscută ca bon SGR.',
         showManualAction: true,
@@ -362,6 +382,32 @@ class _HomeScreenState extends State<HomeScreen> {
       parts.add('$skipped ignorate (nu păreau bonuri SGR)');
     }
     _showToast('Import serie: ${parts.join(' • ')}.');
+    if (summary.unscannedDueToLimit > 0) {
+      await _openScanSupport(unscanned: summary.unscannedDueToLimit);
+    }
+  }
+
+  Future<void> _openScanSupport({
+    bool limitReached = false,
+    int unscanned = 0,
+  }) async {
+    if (_isScanSupportOpen || ScanAccessService.instance.isUnlimited) return;
+    _isScanSupportOpen = true;
+    try {
+      final String? message;
+      if (unscanned > 0) {
+        message = unscanned == 1
+            ? 'O imagine a rămas nescanată fiindcă ai atins limita lunară.'
+            : 'Imagini rămase nescanate după atingerea limitei lunare ($unscanned).';
+      } else if (limitReached) {
+        message = 'Ai folosit cele 3 scanări gratuite din luna aceasta.';
+      } else {
+        message = null;
+      }
+      await showScanSupport(context, limitMessage: message);
+    } finally {
+      _isScanSupportOpen = false;
+    }
   }
 
   void _showToast(
@@ -1168,6 +1214,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ),
+                      ),
+
+                    if (!_isSearchOpen)
+                      SliverToBoxAdapter(
+                        child: ScanSupportBanner(onTap: _openScanSupport),
                       ),
 
                     // Filtru Active / Folosite / Expirate

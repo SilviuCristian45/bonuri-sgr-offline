@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import 'auth_service.dart';
+import 'scan_access_service.dart';
 import 'sgr_receipt_parser.dart';
 
 /// Rezultatul unei scanări individuale reușite (date parsate + calea imaginii salvate local).
@@ -28,11 +29,13 @@ class BatchScanSummary {
     required this.validResults,
     required this.skippedNonReceiptCount,
     required this.failedCount,
+    required this.unscannedDueToLimit,
   });
 
   final List<ScanResult> validResults;
   final int skippedNonReceiptCount;
   final int failedCount;
+  final int unscannedDueToLimit;
 
   int get totalProcessed =>
       validResults.length + skippedNonReceiptCount + failedCount;
@@ -72,6 +75,7 @@ class OcrScannerService {
     ImageSource source, {
     List<String> customStores = const [],
   }) async {
+    await ScanAccessService.instance.checkScanAvailable();
     final picked = await AuthService.instance.runWithoutRelock(
       () => _picker.pickImage(
         source: source,
@@ -103,6 +107,7 @@ class OcrScannerService {
     List<String> customStores = const [],
     void Function(int current, int total)? onProgress,
   }) async {
+    await ScanAccessService.instance.checkScanAvailable();
     final pickedList = await AuthService.instance.runWithoutRelock(
       () => _picker.pickMultiImage(
         imageQuality: 80,
@@ -112,24 +117,41 @@ class OcrScannerService {
     );
     if (pickedList.isEmpty) return null;
 
+    return scanFromFilePaths(
+      pickedList.map((image) => image.path).toList(),
+      customStores: customStores,
+      onProgress: onProgress,
+    );
+  }
+
+  /// Procesează o listă de căi locale de imagini (ex. primite prin Android Share Sheet).
+  Future<BatchScanSummary> scanFromFilePaths(
+    List<String> filePaths, {
+    List<String> customStores = const [],
+    void Function(int current, int total)? onProgress,
+  }) async {
     final validResults = <ScanResult>[];
     var skippedNonReceipt = 0;
     var failedCount = 0;
+    var unscannedDueToLimit = 0;
 
     final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
     final barcodeScanner = BarcodeScanner(formats: [BarcodeFormat.all]);
 
     try {
-      for (var i = 0; i < pickedList.length; i++) {
-        onProgress?.call(i + 1, pickedList.length);
+      for (var i = 0; i < filePaths.length; i++) {
+        onProgress?.call(i + 1, filePaths.length);
         try {
           final res = await _processPickedPath(
-            pickedList[i].path,
+            filePaths[i],
             textRecognizer: textRecognizer,
             barcodeScanner: barcodeScanner,
             customStores: customStores,
           );
           validResults.add(res);
+        } on MonthlyScanLimitException {
+          unscannedDueToLimit = filePaths.length - i;
+          break;
         } on NotAnSgrReceiptException {
           skippedNonReceipt++;
         } catch (e, st) {
@@ -146,49 +168,7 @@ class OcrScannerService {
       validResults: validResults,
       skippedNonReceiptCount: skippedNonReceipt,
       failedCount: failedCount,
-    );
-  }
-
-  /// Procesează o listă de căi locale de imagini (ex. primite prin Android Share Sheet).
-  Future<BatchScanSummary> scanFromFilePaths(
-    List<String> filePaths, {
-    List<String> customStores = const [],
-    void Function(int current, int total)? onProgress,
-  }) async {
-    final validResults = <ScanResult>[];
-    var skippedNonReceipt = 0;
-    var failedCount = 0;
-
-    final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
-    final barcodeScanner = BarcodeScanner(formats: [BarcodeFormat.all]);
-
-    try {
-      for (var i = 0; i < filePaths.length; i++) {
-        onProgress?.call(i + 1, filePaths.length);
-        try {
-          final res = await _processPickedPath(
-            filePaths[i],
-            textRecognizer: textRecognizer,
-            barcodeScanner: barcodeScanner,
-            customStores: customStores,
-          );
-          validResults.add(res);
-        } on NotAnSgrReceiptException {
-          skippedNonReceipt++;
-        } catch (e, st) {
-          debugPrint('Shared image ${i + 1} failed: $e\n$st');
-          failedCount++;
-        }
-      }
-    } finally {
-      await textRecognizer.close();
-      await barcodeScanner.close();
-    }
-
-    return BatchScanSummary(
-      validResults: validResults,
-      skippedNonReceiptCount: skippedNonReceipt,
-      failedCount: failedCount,
+      unscannedDueToLimit: unscannedDueToLimit,
     );
   }
 
@@ -198,6 +178,8 @@ class OcrScannerService {
     required BarcodeScanner barcodeScanner,
     List<String> customStores = const [],
   }) async {
+    final scanAccess = ScanAccessService.instance;
+    await scanAccess.checkScanAvailable();
     final savedPath = await saveCompressedBackupImage(sourcePath);
     final inputImage = InputImage.fromFilePath(savedPath);
 
@@ -232,11 +214,12 @@ class OcrScannerService {
         throw const NotAnSgrReceiptException();
       }
 
-      return ScanResult(
-        parsedReceipt: parsed,
-        savedImagePath: savedPath,
-      );
+      await scanAccess.recordSuccessfulScan();
+      return ScanResult(parsedReceipt: parsed, savedImagePath: savedPath);
     } on NotAnSgrReceiptException {
+      rethrow;
+    } on MonthlyScanLimitException {
+      await _deleteSilently(savedPath);
       rethrow;
     } catch (e, st) {
       debugPrint('OcrScannerService.scanFromSource failed: $e\n$st');

@@ -179,6 +179,22 @@ class SgrReceiptParser {
     'DECEMBER': 12,
   };
 
+  static const _dateDigitAliases = {
+    'O': '0',
+    'D': '0',
+    'Q': '0',
+    'I': '1',
+    'L': '1',
+    '|': '1',
+    'Z': '2',
+    'S': '5',
+    'G': '6',
+    'B': '8',
+  };
+  static const _dateDigit = r'[0-9ODQIL|ZSGB]';
+  static const _dateTokenStart = r'(?<![A-Za-z0-9|])';
+  static const _dateTokenEnd = r'(?![A-Za-z0-9|])';
+
   static final List<RegExp> _ignoredHeaderPatterns = [
     RegExp(r'^(bon|voucher|tichet|cupon)\b', caseSensitive: false),
     RegExp(r'\bsgr\b', caseSensitive: false),
@@ -549,14 +565,22 @@ class SgrReceiptParser {
   }
 
   static DateTime? _extractFirstDate(String text) {
+    final dateText = text.replaceAll(RegExp(r'[‐‑‒–—−]'), '-');
+    final dayOrMonth = '($_dateDigit{1,2})';
+    // Cerem cel puțin o cifră în an, ca o secvență doar de litere să nu devină dată.
+    final yearToken = '(?=$_dateDigit{0,3}[0-9])($_dateDigit{4})';
+
     // 1. DD-MMM-YYYY sau DD MMM YYYY (ex: 10-FEB-2024, 13-IAN-2025, 16-0EC-2026 cu eroare OCR)
     final namedMonth = RegExp(
-      r'\b(\d{1,2})[\-\s\.\/]+([A-Za-z0-9]{3,10})[\-\s\.\/]+((?:19|20)\d{2})\b',
+      '$_dateTokenStart$dayOrMonth'
+      r'[\-\s./]+([A-Za-z0-9|]{3,10})[\-\s./]+'
+      '$yearToken$_dateTokenEnd',
+      caseSensitive: false,
     );
-    for (final m in namedMonth.allMatches(text)) {
-      final day = int.tryParse(m.group(1)!);
+    for (final m in namedMonth.allMatches(dateText)) {
+      final day = _parseDateNumber(m.group(1)!);
       final month = _resolveMonthToken(m.group(2)!);
-      final year = int.tryParse(m.group(3)!);
+      final year = _parseDateNumber(m.group(3)!);
       if (day != null && month != null && year != null) {
         final dt = _safeDate(year, month, day);
         if (dt != null) return dt;
@@ -564,11 +588,14 @@ class SgrReceiptParser {
     }
 
     // 2. YYYY-MM-DD
-    final isoPattern = RegExp(r'\b((?:19|20)\d{2})-(\d{1,2})-(\d{1,2})\b');
-    for (final m in isoPattern.allMatches(text)) {
-      final year = int.tryParse(m.group(1)!);
-      final month = int.tryParse(m.group(2)!);
-      final day = int.tryParse(m.group(3)!);
+    final isoPattern = RegExp(
+      '$_dateTokenStart$yearToken-$dayOrMonth-$dayOrMonth$_dateTokenEnd',
+      caseSensitive: false,
+    );
+    for (final m in isoPattern.allMatches(dateText)) {
+      final year = _parseDateNumber(m.group(1)!);
+      final month = _parseDateNumber(m.group(2)!);
+      final day = _parseDateNumber(m.group(3)!);
       if (year != null && month != null && day != null) {
         final dt = _safeDate(year, month, day);
         if (dt != null) return dt;
@@ -576,11 +603,14 @@ class SgrReceiptParser {
     }
 
     // 3. DD.MM.YYYY sau DD/MM/YYYY sau DD-MM-YYYY
-    final dmyPattern = RegExp(r'\b(\d{1,2})[\.\/\-](\d{1,2})[\.\/\-]((?:19|20)\d{2})\b');
-    for (final m in dmyPattern.allMatches(text)) {
-      final day = int.tryParse(m.group(1)!);
-      final month = int.tryParse(m.group(2)!);
-      final year = int.tryParse(m.group(3)!);
+    final dmyPattern = RegExp(
+      '$_dateTokenStart$dayOrMonth[./-]$dayOrMonth[./-]$yearToken$_dateTokenEnd',
+      caseSensitive: false,
+    );
+    for (final m in dmyPattern.allMatches(dateText)) {
+      final day = _parseDateNumber(m.group(1)!);
+      final month = _parseDateNumber(m.group(2)!);
+      final year = _parseDateNumber(m.group(3)!);
       if (day != null && month != null && year != null) {
         final dt = _safeDate(year, month, day);
         if (dt != null) return dt;
@@ -590,28 +620,37 @@ class SgrReceiptParser {
     return null;
   }
 
+  static int? _parseDateNumber(String token) {
+    final digits = token
+        .toUpperCase()
+        .split('')
+        .map((glyph) => _dateDigitAliases[glyph] ?? glyph);
+    return int.tryParse(digits.join());
+  }
+
   static int? _resolveMonthToken(String rawToken) {
     final upper = rawToken.toUpperCase();
     final direct = _monthMap[upper];
     if (direct != null) return direct;
 
-    // Corecții frecvente OCR pe bonuri termice (ex: 0EC -> DEC, 0CT -> OCT, N0V -> NOV, 1AN -> IAN, 5EP -> SEP, FE8 -> FEB).
-    final baseNormalized = upper
-        .replaceAll('5', 'S')
-        .replaceAll('8', 'B')
-        .replaceAll('6', 'G');
-
-    final candidates = <String>{
-      baseNormalized.replaceAll('0', 'O').replaceAll('1', 'I'),
-      baseNormalized.replaceAll('0', 'D').replaceAll('1', 'I'),
-      baseNormalized.replaceAll('0', 'O').replaceAll('1', 'L'),
-      baseNormalized.replaceAll('0', 'D').replaceAll('1', 'L'),
-    };
-    for (final candidate in candidates) {
-      final hit = _monthMap[candidate];
-      if (hit != null) return hit;
+    // O literă confundată cu o cifră poate apărea oriunde în numele lunii.
+    // Dacă numele rezultat ar putea indica două luni, lăsăm data nedetectată.
+    final foldedToken = _foldMonthToken(upper);
+    int? month;
+    for (final entry in _monthMap.entries) {
+      if (_foldMonthToken(entry.key) != foldedToken) continue;
+      if (month != null && month != entry.value) return null;
+      month = entry.value;
     }
-    return null;
+    return month;
+  }
+
+  static String _foldMonthToken(String token) {
+    const additionalAliases = {'J': '1', 'E': '3', 'A': '4', 'T': '7'};
+    return token
+        .split('')
+        .map((glyph) => _dateDigitAliases[glyph] ?? additionalAliases[glyph] ?? glyph)
+        .join();
   }
 
   static DateTime? _safeDate(int year, int month, int day) {

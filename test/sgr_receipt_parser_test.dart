@@ -152,6 +152,63 @@ Tomra 9
       expect(parsed.hasDetectedAmount, isTrue);
     });
 
+    test('recunoaște toate lunile chiar când OCR confundă litere și cifre', () {
+      const monthVariants = [
+        ['1AN', '1ANUARIE', '1ANUARY'],
+        ['F38', 'FE8RUARIE'],
+        ['M4R', 'M4RTIE'],
+        ['4PR', '4PRILIE'],
+        ['MA1', 'M4Y'],
+        ['1UN', '1UNIE'],
+        ['1U1', '1ULIE'],
+        ['AU6', 'AU6UST'],
+        ['53P', '53PTEMBRIE'],
+        ['0C7', '0CTOBER'],
+        ['N0V', 'N01EMBRIE'],
+        ['0EC', 'OEC', 'D3CEM8ER'],
+      ];
+      for (final (index, variants) in monthVariants.indexed) {
+        for (final month in variants) {
+          final parsed = SgrReceiptParser.parse(
+            ocrText: 'Voucher SGR Carrefour\nData: 13–$month–2O26\nTotal: 2,50 RON',
+            referenceDate: DateTime(2026, 12, 20),
+          );
+          expect(parsed.isLikelyReceipt, isTrue, reason: month);
+          expect(parsed.hasDetectedIssueDate, isTrue, reason: month);
+          expect(parsed.issueDate, DateTime(2026, index + 1, 13), reason: month);
+        }
+      }
+    });
+
+    test('corectează cifrele OCR din date numerice și din expirarea explicită', () {
+      final parsed = SgrReceiptParser.parse(
+        ocrText: '''
+Voucher SGR Carrefour
+Data: 2O26-O1-|3
+Valabil până la 3O.1Z.2O26
+Total: 2,50 RON
+''',
+        referenceDate: DateTime(2026, 12, 20),
+      );
+      expect(parsed.hasDetectedIssueDate, isTrue);
+      expect(parsed.issueDate, DateTime(2026, 1, 13));
+      expect(parsed.hasDetectedExpiry, isTrue);
+      expect(parsed.expiryDate, DateTime(2026, 12, 30));
+    });
+
+    test('marchează datele imposibile sau lunile necunoscute ca nedetectate', () {
+      final fallback = DateTime(2026, 12, 20);
+      for (final date in ['31-4PR-2O26', '29-FE8-2O26', '13-XYZ-2026', 'ID-DEC-ZOZS']) {
+        final parsed = SgrReceiptParser.parse(
+          ocrText: 'Voucher SGR Carrefour\nData: $date\nTotal: 2,50 RON',
+          referenceDate: fallback,
+        );
+        expect(parsed.isLikelyReceipt, isTrue, reason: date);
+        expect(parsed.hasDetectedIssueDate, isFalse, reason: date);
+        expect(parsed.issueDate, fallback, reason: date);
+      }
+    });
+
     test('semnalează câmpurile nedetectate din OCR (pentru evidențiere cu roșu)', () {
       const partial = '''
 VOUCHER SGR

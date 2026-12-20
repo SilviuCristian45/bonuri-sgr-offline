@@ -30,6 +30,8 @@ bonuri,garantie,sgr,reciclare,returo,portofel,voucher,cod de bare,scanner,ocr,of
 ```
 Nu mai pierde bonurile de garanție-returnare (SGR) rătăcite prin buzunare sau pungi! Bonuri Garanție este un portofel 100% local și privat care te ajută să scanezi, să organizezi și să folosești rapid voucherele tale de reciclare înainte să expire.
 
+Ai 3 scanări gratuite în fiecare lună. Dacă aplicația ți-a fost de folos, poți susține dezvoltarea ei printr-o plată unică, la prețul afișat în App Store, care deblochează scanările nelimitate pe viață. Adăugarea manuală este gratuită.
+
 FUNCȚIONALITĂȚI PRINCIPALE:
 • Scanare rapidă 100% pe dispozitiv (OCR + Cod de bare): Fotografiază bonul sau importă mai multe poze odată din galerie. Aplicația recunoaște automat local magazinul, suma în RON, data emiterii, valabilitatea și codul de bare, păstrând și poza originală.
 • Mod Casă de Marcat inteligent: Afișează codul de bare mare pe fundal alb pur (cu mod Fullscreen Landscape și comutare rapidă între codul generat și poza bonului), crește luminozitatea la maxim, menține ecranul aprins și trece automat la următorul bon activ al aceluiași magazin.
@@ -54,7 +56,7 @@ Prima versiune Bonuri Garanție: scanare locală OCR + cod de bare, Mod Casă de
 
 - **Primary Category:** Utilities (sau Finance)
 - **Secondary Category:** Productivity
-- **Price:** Free (fără In-App Purchases, fără reclame)
+- **Price:** Descărcare gratuită, fără reclame. Achiziție neconsumabilă în aplicație pentru scanări nelimitate.
 - **Age Rating:** `4+` (toate întrebările de conținut sensibil = None)
 - **App Privacy (Data Collection):**
   - *Do you or your third-party partners collect data from this app?* → **No, we do not collect data from this app.**
@@ -69,7 +71,8 @@ Copiază textul de mai jos în câmpul **Notes** din secțiunea *App Review Info
 ```
 Bonuri Garanție is a 100% offline personal utility app for organizing Romanian deposit-return (SGR) recycling vouchers.
 
-• No account or login is required; all features work immediately offline.
+• No app account is required. Receipt scanning and storage work offline. The free tier includes three successful scans per calendar month.
+• Open the “Susține dezvoltarea aplicației” banner to test the non-consumable purchase (unlimited_scans_lifetime) and “Restaurează achiziția” to restore it. Once unlocked, unlimited scanning is available offline.
 • Optional biometric/passcode app lock can be toggled in Settings and gracefully allows access on devices without passcode configured.
 • Camera and Photo Library permissions are used strictly on-device (Google ML Kit on-device OCR & barcode scanning) to read receipt details; no images or data ever leave the device.
 • Users can also add a voucher manually ("Scanează bon" -> "Adaugă manual") to test all features without needing a physical receipt.

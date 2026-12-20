@@ -10,6 +10,7 @@ import 'providers/app_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/terms_screen.dart';
 import 'services/notification_service.dart';
+import 'services/scan_access_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/auth_gate.dart';
 
@@ -23,6 +24,7 @@ import 'widgets/auth_gate.dart';
 /// 5. `rescheduleAll(...)` (fără blocarea UI) — resincronizează notificările locale după restart OS.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(ScanAccessService.instance.initialize());
   await initializeDateFormatting('ro_RO');
   await NotificationService.instance.initialize();
 

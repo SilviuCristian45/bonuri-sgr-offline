@@ -3,11 +3,12 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/sgr_voucher.dart';
 
-/// Stratul de persistență locală SQLite (`bonuri_sgr.db`, schema v2).
+/// Stratul de persistență locală SQLite (`bonuri_sgr.db`, schema v4).
 ///
-/// Gestionează două tabele:
+/// Gestionează trei tabele:
 /// - `vouchers` — toate bonurile SGR (inclusiv cele din coșul de gunoi cu `deletedAt != null`);
 /// - `custom_stores` — magazine personalizate introduse de utilizator (folosite la autocomplete și OCR).
+/// - `monthly_scans` — scanări gratuite consumate în fiecare lună calendaristică.
 ///
 /// La adăugarea unei coloane noi în `vouchers`:
 /// 1. Crește `_dbVersion` (ex. `2` -> `3`);
@@ -17,9 +18,10 @@ class DatabaseService {
   static final DatabaseService instance = DatabaseService._();
 
   static const _dbName = 'bonuri_sgr.db';
-  static const _dbVersion = 3;
+  static const _dbVersion = 4;
   static const _vouchersTable = 'vouchers';
   static const _customStoresTable = 'custom_stores';
+  static const _monthlyScansTable = 'monthly_scans';
 
   Database? _database;
 
@@ -72,6 +74,7 @@ class DatabaseService {
     await db.execute(
       'CREATE INDEX idx_vouchers_store ON $_vouchersTable(storeName)',
     );
+    await _createMonthlyScansTable(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -94,6 +97,42 @@ class DatabaseService {
         'UPDATE $_vouchersTable SET updatedAt = createdAt WHERE updatedAt IS NULL',
       );
     }
+    if (oldVersion < 4) {
+      await _createMonthlyScansTable(db);
+    }
+  }
+
+  Future<void> _createMonthlyScansTable(Database db) => db.execute('''
+    CREATE TABLE $_monthlyScansTable (
+      month INTEGER PRIMARY KEY,
+      count INTEGER NOT NULL
+    )
+  ''');
+
+  Future<int> monthlyScanCount(int month) async {
+    final db = await database;
+    final rows = await db.query(
+      _monthlyScansTable,
+      columns: ['count'],
+      where: 'month = ?',
+      whereArgs: [month],
+    );
+    return rows.isEmpty ? 0 : rows.single['count'] as int;
+  }
+
+  Future<bool> tryRecordMonthlyScan(int month, int limit) async {
+    final db = await database;
+    return db.transaction((transaction) async {
+      await transaction.insert(_monthlyScansTable, {
+        'month': month,
+        'count': 0,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      final updated = await transaction.rawUpdate(
+        'UPDATE $_monthlyScansTable SET count = count + 1 WHERE month = ? AND count < ?',
+        [month, limit],
+      );
+      return updated == 1;
+    });
   }
 
   /// Returnează toate bonurile. Implicit exclude coșul de gunoi (`deletedAt IS NULL`).
