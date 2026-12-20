@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/app_provider.dart';
@@ -26,6 +27,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _isBusyBackup = false;
+  late final _packageInfo = PackageInfo.fromPlatform();
 
   static const _timeoutOptions = <int, String>{
     0: 'Imediat la revenirea în aplicație',
@@ -595,6 +597,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle: Text(
                     'Aplicație independentă, 100% locală (offline), fără conturi și fără reclame.',
                   ),
+                ),
+                Divider(color: p.border, height: 1),
+                FutureBuilder<PackageInfo>(
+                  future: _packageInfo,
+                  builder: (context, snapshot) {
+                    final info = snapshot.data;
+                    final String label;
+                    if (info == null) {
+                      label = snapshot.hasError ? 'Indisponibilă' : 'Se încarcă…';
+                    } else if (info.buildNumber.isEmpty) {
+                      label = info.version;
+                    } else {
+                      label = '${info.version} (build ${info.buildNumber})';
+                    }
+                    return ListTile(
+                      leading: const Icon(Icons.tag_rounded),
+                      title: const Text('Versiunea aplicației'),
+                      subtitle: Text(label),
+                    );
+                  },
                 ),
               ],
             ),

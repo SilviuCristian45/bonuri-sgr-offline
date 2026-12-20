@@ -64,6 +64,7 @@ dependencies:
   in_app_purchase: ^3.3.2
   in_app_purchase_android: ^0.5.5
   url_launcher: ^6.3.3
+  package_info_plus: 10.2.2
 
 dev_dependencies:
   flutter_test:
