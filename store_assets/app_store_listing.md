@@ -92,6 +92,8 @@ Bonuri Garanție is a 100% offline personal utility app for organizing Romanian 
   - `store_assets/screenshots/app_store_6_7/04_form_sgr.png`
   - `store_assets/screenshots/app_store_6_7/05_stats.png`
   - `store_assets/screenshots/app_store_6_7/06_dark_mode.png`
+- **iPhone cu Dynamic Island, format mediu (`1206×2622 px`):** [Ecranul principal](./screenshots/app_store_6_3/01_dashboard.png)
+- **iPad de 13 inchi (`2064×2752 px`):** [Ecranul principal](./screenshots/app_store_ipad_13/01_dashboard.png)
   > *Notă:* App Store Connect acceptă direct setul de 6.7" (`1290×2796`) și îl scalează automat pentru ecranele mai mici (6.5" / 5.5") dacă nu încarci seturi separate.
 
 ---
